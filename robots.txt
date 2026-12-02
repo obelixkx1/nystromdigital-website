@@ -2,3 +2,6 @@ User-agent: *
 Allow: /
 
 Sitemap: https://nystromdigital.co/sitemap.xml
+
+Disallow: /f/
+Disallow: /forms/

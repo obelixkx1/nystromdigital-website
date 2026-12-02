@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forms | Nystrøm Digital</title><meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/assets/favicon.png" type="image/png">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f6f5f2;color:#191919;font-size:14px}
+a{color:#0445AF}button{font-family:inherit}
+.top{display:flex;align-items:center;gap:12px;padding:12px 20px;background:#fff;border-bottom:1px solid #e6e4df;position:sticky;top:0;z-index:3}
+.top b{font-size:15px}.top .sp{flex:1}.muted{color:#6b6b6b}
+.btn{background:#191919;color:#fff;border:0;border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px}
+.btn.light{background:#fff;color:#191919;border:1px solid #d9d6cf}
+.layout{display:grid;grid-template-columns:300px 1fr;min-height:calc(100vh - 53px)}
+.side{background:#fff;border-right:1px solid #e6e4df;overflow:auto}
+.ws{padding:14px 16px 4px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#8a8780}
+.fi{display:flex;gap:8px;align-items:center;padding:9px 16px;cursor:pointer;border-left:3px solid transparent}
+.fi:hover{background:#f6f5f2}.fi.on{background:#eef2fb;border-left-color:#0445AF}
+.fi .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{background:#efeeea;border-radius:10px;padding:1px 8px;font-size:12px;color:#555}
+.main{padding:22px 26px;overflow:auto}
+.h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}.h h1{font-size:20px;margin:0;font-weight:600;flex:1;min-width:200px}
+.stats{display:flex;gap:12px;margin-bottom:18px;flex-wrap:wrap}.stat{background:#fff;border:1px solid #e6e4df;border-radius:8px;padding:12px 16px;min-width:140px}.stat b{display:block;font-size:22px}
+.tabs{display:flex;gap:4px;margin-bottom:12px}.tab{padding:6px 12px;border-radius:6px;cursor:pointer;color:#555}.tab.on{background:#191919;color:#fff}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e6e4df;border-radius:8px;overflow:hidden}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid #efede8;vertical-align:top;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+th{font-size:12px;color:#6b6b6b;font-weight:500;background:#fbfaf8;position:sticky;top:0}
+tr.r{cursor:pointer}tr.r:hover td{background:#f8f7f4}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:#fff;box-shadow:-8px 0 30px rgba(0,0,0,.12);z-index:10;overflow:auto;padding:22px;display:none}
+.drawer.on{display:block}.qa{margin:0 0 16px}.qa .q{font-size:12px;color:#6b6b6b;margin-bottom:3px}.qa .a{white-space:pre-wrap;word-break:break-word}
+.login{max-width:360px;margin:12vh auto;background:#fff;border:1px solid #e6e4df;border-radius:10px;padding:26px}
+.login input{width:100%;padding:10px;border:1px solid #d9d6cf;border-radius:6px;font-size:15px;margin:10px 0}
+.empty{background:#fff;border:1px dashed #d9d6cf;border-radius:8px;padding:30px;text-align:center;color:#6b6b6b}
+.link{display:flex;gap:6px;align-items:center;background:#fff;border:1px solid #e6e4df;border-radius:6px;padding:6px 8px;font-size:13px}
+.link code{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.side{max-height:40vh;border-right:0;border-bottom:1px solid #e6e4df}}
+</style></head><body>
+<div id="app"></div>
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
+const sb = createClient("https://mtrrwfxmbewibsqrgtgu.supabase.co", "sb_publishable_FNpcC5TYlQcZsqn9F_kHJw_HmFNpB9S");
+const OWNER = "nicolas@nystromdigital.co";
+const FORMS = [
+  ["Access Onboarding", "eNWCf2uk", "meta-access", "Meta Ads ACCESS Onboarding Form"],
+  ["Access Onboarding", "oSiDYjFv", "google-ads-ecom-access", "Client Google Ads (ecom) ACCESS Onboarding Form"],
+  ["Access Onboarding", "nuVn1E7S", "google-ads-leadgen-access", "Client Google Ads (LeadGen) ACCESS Onboarding Form"],
+  ["Access Onboarding", "XvBPVI85", "tiktok-access", "TikTok Ads ACCESS Onboarding Form"],
+  ["Access Onboarding", "KuanQNy1", "linkedin-ads-access", "Client LinkedIN Ads (LeadGen) ACCESS Onboarding Form"],
+  ["eCommerce Onboarding", "E5NUhBwk", "brand-discovery", "Brand Discovery"],
+  ["eCommerce Onboarding", "Hyax6TGe", "creative-discovery", "Creative Discovery"],
+  ["eCommerce Onboarding", "s4v1eJmT", "customer-profile", "Customer Profile"],
+  ["Lead Generation Onboarding", "hXWXFOXf", "business-discovery-leadgen", "Business Discovery - Lead Generation"],
+  ["Lead Generation Onboarding", "xDd5pSFW", "creative-discovery-leadgen", "Creative Discovery Lead Generation"],
+  ["Lead Generation Onboarding", "TtFIWBJg", "customer-profile-b2b", "Customer Profile B2B Lead Generation"],
+  ["Lead Generation Onboarding", "bHtV34K0", "customer-profile-b2c", "Customer Profile B2C Lead Generation"],
+  ["Hiring", "xp5MAgvT", "hiring-media-buyer", "Media Buyer - Linkedin"],
+];
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+const fmt = (d) => new Date(d).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const val = (v) => v == null ? "" : typeof v === "boolean" ? (v ? "Yes" : "No") : Array.isArray(v) ? v.join(", ") : typeof v === "object" ? (v.name || JSON.stringify(v)) : String(v);
+let subs = [], legacy = [], sel = FORMS[0][1], tab = "new";
+
+async function start() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return login();
+  if (session.user.email !== OWNER) { await sb.auth.signOut(); return login("This login doesn't have access."); }
+  await load(); render();
+}
+function login(msg) {
+  $("#app").innerHTML = `<div class="login"><b style="font-size:17px">Nystrøm Digital forms</b><p class="muted">Sign in with your email. We'll send a 6-digit code.</p>
+  <input id="em" type="email" value="${OWNER}"><button class="btn" id="send" style="width:100%;padding:10px">Send code</button>
+  <div id="step2" style="display:none"><input id="code" inputmode="numeric" placeholder="6-digit code"><button class="btn" id="verify" style="width:100%;padding:10px">Sign in</button></div>
+  <p class="muted" id="msg">${esc(msg || "")}</p></div>`;
+  $("#send").onclick = async () => {
+    const { error } = await sb.auth.signInWithOtp({ email: $("#em").value.trim(), options: { shouldCreateUser: true } });
+    $("#msg").textContent = error ? error.message : "Code sent. Check your inbox.";
+    if (!error) $("#step2").style.display = "block";
+  };
+  $("#verify").onclick = async () => {
+    const { error } = await sb.auth.verifyOtp({ email: $("#em").value.trim(), token: $("#code").value.trim(), type: "email" });
+    if (error) { $("#msg").textContent = error.message; return; }
+    start();
+  };
+}
+async function load() {
+  const [a, b] = await Promise.all([
+    sb.from("form_submissions").select("*").order("submitted_at", { ascending: false }).limit(2000),
+    sb.from("onboarding_responses").select("id,form_name,form_id,form_type,name,business_name,contact_email,answers,created_at").order("created_at", { ascending: false }).limit(2000),
+  ]);
+  subs = a.data || []; legacy = (b.data || []).filter((r) => !subs.some((s) => s.onboarding_id === r.id));
+}
+function formOf(id) { return FORMS.find((f) => f[1] === id); }
+function legacyFor(f) { return legacy.filter((r) => r.form_id === f[1] || (r.form_name && r.form_name.trim() === f[3])); }
+function render() {
+  let groups = {}; FORMS.forEach((f) => (groups[f[0]] ||= []).push(f));
+  const f = formOf(sel), rows = subs.filter((s) => s.form_id === sel), old = legacyFor(f);
+  const last = rows[0]?.submitted_at || old[0]?.created_at;
+  const share = `https://nystromdigital.co/f/${f[2]}/`;
+  $("#app").innerHTML = `<div class="top"><b>Nystrøm Digital</b><span class="muted">Forms</span><span class="sp"></span><button class="btn light" id="refresh">Refresh</button><button class="btn light" id="out">Sign out</button></div>
+  <div class="layout"><div class="side">${Object.entries(groups).map(([g, fs]) => `<div class="ws">${esc(g)}</div>` + fs.map((x) =>
+    `<div class="fi ${x[1] === sel ? "on" : ""}" data-id="${x[1]}"><span class="n">${esc(x[3])}</span><span class="pill">${subs.filter((s) => s.form_id === x[1]).length + legacyFor(x).length}</span></div>`).join("")).join("")}</div>
+  <div class="main"><div class="h"><h1>${esc(f[3])}</h1><a class="btn light" href="${share}" target="_blank" style="text-decoration:none">Open form</a><button class="btn" id="csv">Download CSV</button></div>
+  <div class="link" style="margin-bottom:16px"><span class="muted">Share link</span><code>${share}</code><button class="btn light" id="copy">Copy</button></div>
+  <div class="stats"><div class="stat"><span class="muted">Responses</span><b>${rows.length + old.length}</b></div><div class="stat"><span class="muted">Since leaving Typeform</span><b>${rows.length}</b></div><div class="stat"><span class="muted">Latest</span><b style="font-size:15px;margin-top:6px">${last ? fmt(last) : "None yet"}</b></div></div>
+  <div class="tabs"><span class="tab ${tab === "new" ? "on" : ""}" data-t="new">Responses (${rows.length})</span><span class="tab ${tab === "old" ? "on" : ""}" data-t="old">Earlier, via Typeform (${old.length})</span></div>
+  <div id="list"></div></div></div><div class="drawer" id="dr"></div>`;
+  document.querySelectorAll(".fi").forEach((el) => el.onclick = () => { sel = el.dataset.id; render(); });
+  document.querySelectorAll(".tab").forEach((el) => el.onclick = () => { tab = el.dataset.t; render(); });
+  $("#out").onclick = async () => { await sb.auth.signOut(); login(); };
+  $("#refresh").onclick = async () => { await load(); render(); };
+  $("#copy").onclick = () => { navigator.clipboard.writeText(share); $("#copy").textContent = "Copied"; };
+  $("#csv").onclick = () => csv(f, rows, old);
+  const list = $("#list");
+  if (tab === "new") {
+    if (!rows.length) { list.innerHTML = `<div class="empty">No responses yet on the new form.</div>`; return; }
+    const cols = rows[0].answers.slice(0, 4).map((a) => a.title);
+    list.innerHTML = `<table><tr><th>Submitted</th>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>${rows.map((r, i) =>
+      `<tr class="r" data-i="${i}"><td>${fmt(r.submitted_at)}</td>${cols.map((c) => `<td>${esc(val((r.answers.find((a) => a.title === c) || {}).value))}</td>`).join("")}</tr>`).join("")}</table>`;
+    list.querySelectorAll("tr.r").forEach((tr) => tr.onclick = () => open(rows[+tr.dataset.i].answers.map((a) => [a.title, a.value, a.type]), rows[+tr.dataset.i].submitted_at));
+  } else {
+    if (!old.length) { list.innerHTML = `<div class="empty">No earlier responses for this form are stored in your database.</div>`; return; }
+    list.innerHTML = `<table><tr><th>Submitted</th><th>Name</th><th>Business</th><th>Email</th></tr>${old.map((r, i) =>
+      `<tr class="r" data-i="${i}"><td>${fmt(r.created_at)}</td><td>${esc(r.name)}</td><td>${esc(r.business_name)}</td><td>${esc(r.contact_email)}</td></tr>`).join("")}</table>`;
+    list.querySelectorAll("tr.r").forEach((tr) => tr.onclick = () => open(Object.entries(old[+tr.dataset.i].answers || {}).filter(([k]) => k !== "_hidden"), old[+tr.dataset.i].created_at));
+  }
+}
+async function open(pairs, when) {
+  const dr = $("#dr");
+  dr.innerHTML = `<div class="h"><h1 style="font-size:16px">${fmt(when)}</h1><button class="btn light" id="cl">Close</button></div>` +
+    pairs.map(([q, v, t]) => `<div class="qa"><div class="q">${esc(q)}</div><div class="a" ${t === "file_upload" && v?.path ? `data-path="${esc(v.path)}"` : ""}>${esc(val(v))}</div></div>`).join("");
+  dr.classList.add("on");
+  $("#cl").onclick = () => dr.classList.remove("on");
+  for (const el of dr.querySelectorAll("[data-path]")) {
+    const { data } = await sb.storage.from("form-uploads").createSignedUrl(el.dataset.path, 3600);
+    if (data) el.innerHTML = `<a href="${data.signedUrl}" target="_blank">${el.innerHTML}</a>`;
+  }
+}
+function csv(f, rows, old) {
+  const titles = []; rows.forEach((r) => r.answers.forEach((a) => { if (!titles.includes(a.title)) titles.push(a.title); }));
+  old.forEach((r) => Object.keys(r.answers || {}).forEach((k) => { if (k !== "_hidden" && !titles.includes(k)) titles.push(k); }));
+  const q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+  const lines = [["Submitted", "Source", ...titles].map(q).join(",")];
+  rows.forEach((r) => lines.push([r.submitted_at, "nystromdigital.co", ...titles.map((t) => val((r.answers.find((a) => a.title === t) || {}).value))].map(q).join(",")));
+  old.forEach((r) => lines.push([r.created_at, "Typeform", ...titles.map((t) => val((r.answers || {})[t]))].map(q).join(",")));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\n")], { type: "text/csv" }));
+  a.download = `${f[2]}-responses.csv`; a.click();
+}
+start();
+</script></body></html>

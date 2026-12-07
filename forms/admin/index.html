@@ -59,8 +59,12 @@ const fmt = (d) => new Date(d).toLocaleString(undefined, { month: "short", day: 
 const val = (v) => v == null ? "" : typeof v === "boolean" ? (v ? "Yes" : "No") : Array.isArray(v) ? v.join(", ") : typeof v === "object" ? (v.name || JSON.stringify(v)) : String(v);
 let subs = [], legacy = [], sel = FORMS[0][1], tab = "new";
 
+let booted = false;
+sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" && booted && !subs.length) start(); });
 async function start() {
+  booted = true;
   const { data: { session } } = await sb.auth.getSession();
+  if (session && location.hash.includes("access_token")) history.replaceState(null, "", location.pathname);
   if (!session) return login();
   if (session.user.email !== OWNER) { await sb.auth.signOut(); return login("This login doesn't have access."); }
   await load(); render();
@@ -71,8 +75,8 @@ function login(msg) {
   <div id="step2" style="display:none"><input id="code" inputmode="numeric" placeholder="6-digit code"><button class="btn" id="verify" style="width:100%;padding:10px">Sign in</button></div>
   <p class="muted" id="msg">${esc(msg || "")}</p></div>`;
   $("#send").onclick = async () => {
-    const { error } = await sb.auth.signInWithOtp({ email: $("#em").value.trim(), options: { shouldCreateUser: true } });
-    $("#msg").textContent = error ? error.message : "Code sent. Check your inbox.";
+    const { error } = await sb.auth.signInWithOtp({ email: $("#em").value.trim(), options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
+    $("#msg").textContent = error ? error.message : "Sent. Click the link in the email, or enter the code if it has one.";
     if (!error) $("#step2").style.display = "block";
   };
   $("#verify").onclick = async () => {

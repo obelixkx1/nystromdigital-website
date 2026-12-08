@@ -47,6 +47,18 @@
   // ---------- state ----------
   var hidden = {}; var qs = new URLSearchParams(location.search);
   (FORM.hidden || []).forEach(function (h) { if (qs.get(h)) hidden[h] = qs.get(h); });
+  // Who is filling this in: Stripe customer (c) and product (p) when the link carries them, plus a random
+  // per-browser id (k). Kept across forms so a client's submissions can be matched to each other.
+  var CTX = {}; try { CTX = JSON.parse(localStorage.getItem("nd:ctx") || "{}") || {}; } catch (e) {}
+  var qc = qs.get("c"), qp = qs.get("p");
+  if (qc && /^cus_[A-Za-z0-9]{6,40}$/.test(qc)) {
+    if (CTX.c && CTX.c !== qc) { CTX = {}; try { localStorage.removeItem("nd:done"); } catch (e) {} }
+    CTX.c = qc;
+  }
+  if (qp && /^prod_[A-Za-z0-9]{6,40}(,prod_[A-Za-z0-9]{6,40}){0,5}$/.test(qp)) CTX.p = qp;
+  if (!CTX.k) CTX.k = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
+  try { localStorage.setItem("nd:ctx", JSON.stringify(CTX)); } catch (e) {}
+  var SLUG = location.pathname.split("/").filter(Boolean).pop();
   var state = { answers: {}, path: [], started: new Date().toISOString() };
   try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved && saved.answers) state = saved; } catch (e) {}
   function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} }
@@ -306,7 +318,9 @@
     });
     mount('<h1 class="tf-title" style="display:block">Submitting...</h1>', true);
     progressEl.firstChild.style.width = "100%";
-    var payload = { form_id: FORM.id, answers: list, hidden: hidden, ending: endRef, started_at: state.started, hp: (document.getElementById("tf-hp") || {}).value || "" };
+    var sent = {}; Object.keys(hidden).forEach(function (h) { sent[h] = hidden[h]; });
+    ["c", "p", "k"].forEach(function (h) { if (CTX[h]) sent[h] = CTX[h]; });
+    var payload = { form_id: FORM.id, answers: list, hidden: sent, ending: endRef, started_at: state.started, hp: (document.getElementById("tf-hp") || {}).value || "" };
     var attempt = 0;
     (function send() {
       fetch(ENDPOINT, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
@@ -319,8 +333,83 @@
         });
     })();
   }
+  // ---------- onboarding checklist (ending screen) ----------
+  var OB = {
+    "meta-access": "Meta Business Manager access", "google-ads-ecom-access": "Google Ads access", "google-ads-leadgen-access": "Google Ads access",
+    "tiktok-access": "TikTok Ads access", "linkedin-ads-access": "LinkedIn Ads access",
+    "brand-discovery": "Brand Discovery", "customer-profile": "Customer Profile", "creative-discovery": "Creative Discovery",
+    "business-discovery-leadgen": "Business Discovery", "customer-profile-b2b": "Customer Profile", "customer-profile-b2c": "Customer Profile",
+    "creative-discovery-leadgen": "Creative Discovery"
+  };
+  var CODES = {
+    GE: ["google-ads-ecom-access"], GL: ["google-ads-leadgen-access"], M: ["meta-access"], T: ["tiktok-access"], L: ["linkedin-ads-access"],
+    E: ["brand-discovery", "customer-profile", "creative-discovery"],
+    B: ["business-discovery-leadgen", "customer-profile-b2b", "creative-discovery-leadgen"]
+  };
+  var KICKOFF = "https://calendly.com/nystromdigital/kick-off-call";
+  function getDone() { try { return JSON.parse(localStorage.getItem("nd:done") || "{}") || {}; } catch (e) { return {}; } }
+  function markDone(slug) { var d = getDone(); d[slug] = new Date().toISOString(); try { localStorage.setItem("nd:done", JSON.stringify(d)); } catch (e) {} return d; }
+  // The list of forms this client was asked to fill in: exact when the link carried the product, otherwise worked out from the forms seen so far.
+  function resolveSet(done, cb) {
+    var seen = Object.keys(done);
+    function infer() {
+      var isE = seen.some(function (s) { return CODES.E.indexOf(s) >= 0 || s === "google-ads-ecom-access"; });
+      var isB = seen.some(function (s) { return CODES.B.indexOf(s) >= 0 || s === "customer-profile-b2c" || s === "google-ads-leadgen-access" || s === "linkedin-ads-access"; });
+      if (isE === isB) return null;
+      var acc = seen.filter(function (s) { return /-access$/.test(s); });
+      return acc.concat(isE ? CODES.E : CODES.B);
+    }
+    if (!CTX.p) return cb(infer());
+    fetch("/forms/sets.json").then(function (r) { return r.json(); }).then(function (j) {
+      var out = [];
+      CTX.p.split(",").forEach(function (prod) {
+        var id = prod.replace(/^prod_/, "");
+        Object.keys(j.sets || {}).forEach(function (key) {
+          if ((" " + j.sets[key] + " ").indexOf(" " + id + " ") < 0) return;
+          key.split("+").forEach(function (code) { (CODES[code] || []).forEach(function (s) { if (out.indexOf(s) < 0) out.push(s); }); });
+        });
+      });
+      cb(out.length ? out : infer());
+    }).catch(function () { cb(infer()); });
+  }
+  // Forms this client finished on another device, when the link identified them.
+  function serverDone(cb) {
+    if (!CTX.c) return cb([]);
+    fetch(ENDPOINT + "?status=1", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ c: CTX.c, k: CTX.k }) })
+      .then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { cb(Array.isArray(j.done) ? j.done : []); }).catch(function () { cb([]); });
+  }
+  function showChecklist(e) {
+    var done = markDone(SLUG), p = (e && e.properties) || {};
+    serverDone(function (extra) {
+      extra.forEach(function (s) { if (OB[s] && !done[s]) done[s] = true; });
+      if (done["customer-profile-b2c"]) done["customer-profile-b2b"] = done["customer-profile-b2b"] || true;
+      resolveSet(done, function (set) {
+        var known = !!set;
+        if (!set) set = Object.keys(done).filter(function (s) { return OB[s] && s !== "customer-profile-b2c"; });
+        if (set.indexOf(SLUG) < 0 && SLUG !== "customer-profile-b2c") set.unshift(SLUG);
+        var left = set.filter(function (s) { return !done[s]; });
+        var title = e ? md(e.title) : "Thanks, this form is done.";
+        var html = '<h1 class="tf-title" style="display:block">' + title + "</h1>";
+        if (known && !left.length) {
+          html += '<p class="tf-desc">That was the last one. All ' + set.length + " of your onboarding forms are complete. The final step is to schedule your kick-off call.</p>";
+        } else if (known) {
+          html += '<p class="tf-desc">You have completed ' + (set.length - left.length) + " of " + set.length + " onboarding forms. Choose the one you want to do next.</p>";
+        } else {
+          html += '<p class="tf-desc">' + (p.description ? md(p.description) : "Remember to fill out the other onboarding forms in the email you received, then schedule your kick-off call.") + "</p>";
+        }
+        html += '<div class="tf-list">' + set.map(function (s) {
+          return done[s]
+            ? '<div class="tf-item done"><span class="tf-tick">&#10003;</span><span class="tf-name">' + esc(OB[s]) + '</span><span class="tf-state">Completed</span></div>'
+            : '<a class="tf-item" href="/f/' + s + '/"><span class="tf-tick"></span><span class="tf-name">' + esc(OB[s]) + '</span><span class="tf-state">Start &rarr;</span></a>';
+        }).join("") + "</div>";
+        if (known && !left.length) html += '<div class="tf-actions"><a class="tf-btn" style="text-decoration:none" href="' + KICKOFF + '" target="_blank" rel="noopener">Schedule your kick-off call</a></div>';
+        mount(html, true);
+      });
+    });
+  }
   function showEnding(ref) {
     var e = (ref && endings[ref]) || endings[Object.keys(endings)[0]];
+    if (OB[SLUG]) return showChecklist(e);
     if (!e) { mount('<h1 class="tf-title" style="display:block">Thanks for completing this form</h1><p class="tf-desc">We\'ve received your answers.</p>', true); return; }
     var p = e.properties || {};
     if (p.redirect_url) { location.href = recall(p.redirect_url); return; }

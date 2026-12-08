@@ -1,0 +1,21 @@
+{
+  "_note": "Which onboarding forms belong to each Stripe product (mirrors the lookup table in the onboarding Zap). Codes: GE google-ads-ecom-access, GL google-ads-leadgen-access, M meta-access, T tiktok-access, L linkedin-ads-access, E eCommerce strategy forms, B lead generation strategy forms.",
+  "sets": {
+    "GE+E": "OUXV9ACNfcTxtU OUaXXMce2B5c3t OrBK78CazjrKLG TKdF2mhL1paR3Z",
+    "M+E": "OUXdAONrSEKbpB OrBovKKjqLMt9o OrBnK7ENvBPPcm TKdL1nFR3PbBOu",
+    "T+E": "OUXdMfFwMgbD9X OrBuf0BzCF2Vtp",
+    "GL+B": "OUbOZjRSnZHwmM OVOz3sYLgwhLol OrBJ6Tg8iUmrB2",
+    "GE+M+E": "Oaw2Jd5v6GOLJi OrBUQkh4f2d2I2 TKdODJvapB8OT6",
+    "M+GL+B": "OrC7k6Zq1QBbt8",
+    "L+M+GL+B": "OrC2CMlaiwao1X OrC29libyApIFf OrC0rZgqDNtxjl",
+    "L+B": "OrBy6YO3B9BCPd OrBxFxtUqo547g OqzS1hEm1rfwLy",
+    "T+M+E": "OrBtglxHAzouEh OrBsj9QPzNruu5",
+    "M+B": "OrBruFhf9Z2vE1 OrBqXPUJShDy5p OrBpy2S1IXSA9y",
+    "L+GL+B": "OrBkqtIlN53KNH OrBj72pnMXzoz6 OqzTqHVgZZupiE",
+    "GE+T+E": "OrBgRAff6KZJIf OrBeOS7zYKeM5N",
+    "GE+T+M+E": "OrBabM2CyjnICb",
+    "GL+T+M+E": "OrBZOA0OXIf6IV",
+    "GL+M+B": "OrBXT5j6Gj5C4T OrBWRFClmOPGV8 OrBSKTBCwpQRRQ",
+    "M+GE+E": "ObL74uIGHwtDQf"
+  }
+}

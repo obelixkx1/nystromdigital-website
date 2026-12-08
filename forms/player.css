@@ -51,3 +51,13 @@ textarea.tf-input{min-height:48px;line-height:1.35;overflow:hidden}
 .tf-hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
 .tf-group-label{font-size:14px;color:var(--qsoft);margin:0 0 8px}
 @media (max-width:600px){.tf-title{font-size:20px}.tf-desc{font-size:16px}.tf-input{font-size:21px}.tf-choice{font-size:17px}.tf-wrap{padding:56px 18px 110px}.tf-hint{display:none}}
+
+/* onboarding checklist on the ending screen */
+.tf-list{display:flex;flex-direction:column;gap:8px;max-width:460px;margin:6px auto 24px;text-align:left}
+.tf-item{display:flex;align-items:center;gap:12px;border:1px solid var(--accent-mid);background:var(--accent-faint);color:var(--accent);border-radius:6px;padding:12px 14px;font-size:18px;text-decoration:none;transition:background .15s}
+a.tf-item:hover{background:var(--accent-hover)}
+.tf-item .tf-name{flex:1}
+.tf-item .tf-state{font-size:14px;font-weight:600;white-space:nowrap}
+.tf-item .tf-tick{width:22px;height:22px;border-radius:50%;border:1px solid var(--accent-mid);display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+.tf-item.done{border-color:#d9d9d9;background:#f6f6f6;color:#777}
+.tf-item.done .tf-tick{background:#1a7f37;border-color:#1a7f37;color:#fff}

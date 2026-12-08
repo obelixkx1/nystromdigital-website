@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Nystrøm Digital</title></head><body>
+<script>
+// Entry point for the form links in the onboarding email:
+//   /f/?c=<Stripe customer>&p=<Stripe product>&to=<form>/
+// Passes the ids on to the form so it knows which client is answering and which forms they were sent.
+(function () {
+  var q = new URLSearchParams(location.search), to = (q.get("to") || "").replace(/\/+$/, "");
+  if (!/^[A-Za-z0-9-]{2,60}$/.test(to)) { location.replace("https://nystromdigital.co/"); return; }
+  var keep = [];
+  ["c", "p"].forEach(function (k) { var v = q.get(k); if (v && /^[A-Za-z0-9_,]{4,300}$/.test(v)) keep.push(k + "=" + encodeURIComponent(v)); });
+  location.replace("/f/" + to + "/" + (keep.length ? "?" + keep.join("&") : ""));
+})();
+</script>
+<noscript>Please enable JavaScript to open this form.</noscript>
+</body></html>

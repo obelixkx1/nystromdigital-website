@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Bookings</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#16202e;--mute:#6b7686;--line:#e2e6ec;--brand:#1f4fd8;--ok:#177245;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:8px 13px;cursor:pointer;text-decoration:none;display:inline-block}.btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--line)}.btn.sm{padding:5px 9px;font-size:13px}
+input[type=text],input[type=number],textarea{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff;width:100%}
+header{display:flex;gap:10px;align-items:center;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line)}header h1{font-size:17px;margin:0;flex:1}
+main{max-width:900px;margin:0 auto;padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}.card h2{font-size:15px;margin:0 0 10px}
+.item{padding:12px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:6px 12px}.item:first-of-type{border-top:0}
+.mute{color:var(--mute);font-size:13px}.hide{display:none!important}.warn{background:#fff6e0;border-color:#f0d48a}.off{opacity:.55}
+.edit{grid-column:1/-1;background:#f7f8fa;border-radius:10px;padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.edit label{font-size:12px;color:var(--mute);display:block;margin-bottom:3px}.edit .wide{grid-column:1/-1}
+.acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.msg{color:var(--bad);font-size:13px}
+</style>
+</head>
+<body>
+<header><h1>Bookings</h1><span class="mute" id="who"></span><a class="btn ghost sm" href="/tools/">All tools</a></header>
+<main>
+  <div class="card hide" id="needLogin"><h2>Sign in first</h2><div>This page uses the same sign-in as the CRM.</div><div style="margin-top:12px"><a class="btn" href="/crm/">Go to sign-in</a></div></div>
+  <div class="card warn hide" id="connect"><h2>Connect your Google Calendar</h2><div>The booking page cannot show open times until it can see when you are busy and add events. Sign in with your nystromdigital.co Google account and tick both Calendar boxes.</div><div style="margin-top:12px"><a class="btn" target="_blank" rel="noopener" href="https://mtrrwfxmbewibsqrgtgu.supabase.co/functions/v1/google-oauth/start?role=calendar">Connect Google Calendar</a> <button class="btn ghost" onclick="load()">I have connected it</button></div></div>
+  <div class="card hide" id="upc"><h2>Upcoming meetings</h2><div id="bookings"></div></div>
+  <div class="card hide" id="typ"><h2>Meeting types</h2><div class="mute" style="margin-bottom:6px">Your booking page: <a href="/book/" target="_blank" rel="noopener">nystromdigital.co/book</a></div><div id="types"></div><div class="msg" id="msg"></div></div>
+</main>
+<script>
+const API = "https://mtrrwfxmbewibsqrgtgu.supabase.co/functions/v1/book";
+const $ = (id) => document.getElementById(id); const show = (id, on = true) => $(id).classList.toggle("hide", !on);
+let S = null; try { S = localStorage.getItem("crm_s"); } catch (e) {}
+const api = async (body) => (await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ s: S, ...body }) })).json();
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const DAYS = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
+const link = (slug) => location.origin + "/book/?t=" + slug;
+function render(j) {
+  $("who").textContent = j.email; show("connect", !j.connected); show("upc"); show("typ"); $("msg").textContent = j.error || "";
+  const names = Object.fromEntries(j.types.map((t) => [t.slug, t.name])); const now = Date.now();
+  const up = j.bookings.filter((b) => Date.parse(b.ends_at) > now && b.status === "booked");
+  $("bookings").innerHTML = up.length ? "" : '<div class="mute">No upcoming meetings booked through this page.</div>';
+  for (const b of up) { const d = document.createElement("div"); d.className = "item";
+    d.innerHTML = `<div><b>${esc(b.invitee_name)}</b> <span class="mute">${esc(b.invitee_email)}</span><div class="mute">${esc(names[b.type_slug] || b.type_slug)} · ${new Date(b.starts_at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>${(b.answers || []).map((a) => `<div class="mute">${esc(a.q)}: ${esc(a.a)}</div>`).join("")}</div><div class="acts">${b.meet_url ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(b.meet_url)}">Join</a>` : ""}<button class="btn ghost sm">Cancel</button></div>`;
+    const c = d.querySelector("button"); c.onclick = async () => { if (!c.dataset.sure) { c.dataset.sure = 1; c.textContent = "Tap again to cancel"; return; } render(await api({ action: "admin_cancel", id: b.id })); };
+    $("bookings").append(d); }
+  $("types").innerHTML = "";
+  for (const t of j.types) { const d = document.createElement("div"); d.className = "item" + (t.active ? "" : " off");
+    d.innerHTML = `<div><b>${esc(t.name)}</b><div class="mute">${t.duration_min} min · ${t.active ? "on" : "off"} · ${esc(link(t.slug))}</div></div><div class="acts"><button class="btn ghost sm" data-a="copy">Copy link</button><a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(link(t.slug))}">Open</a><button class="btn ghost sm" data-a="edit">Edit</button></div>`;
+    d.querySelector('[data-a=copy]').onclick = async (e) => { await navigator.clipboard.writeText(link(t.slug)).catch(() => {}); e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy link", 1500); };
+    d.querySelector('[data-a=edit]').onclick = () => { if (d.querySelector(".edit")) return d.querySelector(".edit").remove(); const f = document.createElement("div"); f.className = "edit";
+      f.innerHTML = `<div class="wide"><label>Name</label><input type="text" data-k="name" value="${esc(t.name)}"></div><div><label>Length (minutes)</label><input type="number" data-k="duration_min" value="${t.duration_min}"></div><div><label>Start times every (minutes)</label><input type="number" data-k="increment_min" value="${t.increment_min}"></div><div><label>Gap after (minutes)</label><input type="number" data-k="after_buffer_min" value="${t.after_buffer_min}"></div><div><label>Earliest booking (hours ahead)</label><input type="number" data-k="min_notice_hours" value="${t.min_notice_hours}"></div><div><label>Furthest booking (days ahead)</label><input type="number" data-k="max_days_ahead" value="${t.max_days_ahead}"></div><div><label>Time zone of the hours below</label><input type="text" data-k="timezone" value="${esc(t.timezone)}"></div>` +
+        DAYS.map(([k, n]) => `<div><label>${n} (for example 07:00-17:30, empty = closed)</label><input type="text" data-d="${k}" value="${esc((t.schedule[k] || []).map((p) => p.join("-")).join(", "))}"></div>`).join("") +
+        `<div class="wide"><label>Description shown on the booking page</label><textarea rows="4" data-k="description_html">${esc(t.description_html || "")}</textarea></div><div class="wide acts" style="justify-content:flex-start"><button class="btn sm" data-a="save">Save</button><button class="btn ghost sm" data-a="toggle">${t.active ? "Turn off" : "Turn on"}</button></div>`;
+      f.querySelector('[data-a=save]').onclick = async () => { const fields = {}; f.querySelectorAll("[data-k]").forEach((i) => fields[i.dataset.k] = i.type === "number" ? Number(i.value) : i.value); fields.schedule = {}; f.querySelectorAll("[data-d]").forEach((i) => { const iv = i.value.split(",").map((x) => x.trim().split("-").map((y) => y.trim().padStart(5, "0"))).filter((p) => p.length === 2 && p.every((y) => /^\d\d:\d\d$/.test(y))); if (iv.length) fields.schedule[i.dataset.d] = iv; }); render(await api({ action: "type_save", slug: t.slug, fields })); };
+      f.querySelector('[data-a=toggle]').onclick = async () => render(await api({ action: "type_save", slug: t.slug, fields: { active: !t.active } }));
+      d.append(f); };
+    $("types").append(d); }
+}
+async function load() { if (!S) return show("needLogin"); const j = await api({}); if (j.state !== "in") return show("needLogin"); render(j); }
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Video</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#16202e;--mute:#6b7686;--line:#e2e6ec;--brand:#1f4fd8;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:8px 13px;cursor:pointer;text-decoration:none;display:inline-block}.btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--line)}.btn.sm{padding:5px 9px;font-size:13px}
+input[type=text],textarea,select{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff}
+main{max-width:1180px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+video{width:100%;background:#000;border-radius:12px;display:block;max-height:74vh}
+h1{font-size:20px;margin:14px 0 2px}.mute{color:var(--mute);font-size:13px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:16px}
+.card h2{font-size:14px;margin:0 0 8px}
+.tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 11px;cursor:pointer}.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.scroll{max-height:52vh;overflow:auto}
+.line{padding:5px 6px;border-radius:6px;cursor:pointer;font-size:14px}.line:hover{background:#f0f2f6}.line.on{background:#e8eefc}
+.ts{color:var(--brand);font:600 12px ui-monospace,Menlo,Consolas,monospace;margin-right:6px;cursor:pointer}
+.c{padding:8px 0;border-top:1px solid var(--line);font-size:14px}.c:first-child{border-top:0}.c b{font-size:13px}
+.owner{border-color:#c9d6f7;background:#f6f8fe}
+.hide{display:none!important}.msg{color:var(--bad);font-size:13px;min-height:16px;margin-top:6px}
+#gone{max-width:420px;margin:18vh auto;text-align:center}
+</style>
+</head>
+<body>
+<div id="gone" class="hide"><h1>This video is not available</h1><div class="mute">The link may be wrong, or the video was removed.</div></div>
+<main id="page" class="hide">
+  <section>
+    <video id="vid" controls playsinline preload="metadata"></video>
+    <h1 id="title"></h1><div class="mute" id="meta"></div>
+    <div class="bar">
+      <label class="mute">Speed <select id="speed"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
+      <a class="btn ghost sm" id="dl">Download</a>
+      <button class="btn ghost sm" id="copy">Copy link</button>
+    </div>
+    <div class="card owner hide" id="owner" style="margin-top:16px">
+      <h2>Only you see this</h2>
+      <div class="bar" style="margin-top:0"><input type="text" id="oTitle" style="flex:1;min-width:200px"><button class="btn sm" id="oSave">Save title</button></div>
+      <div class="bar"><span class="mute" id="trimNow"></span><button class="btn ghost sm" id="tStart">Start the video here</button><button class="btn ghost sm" id="tEnd">End the video here</button><button class="btn ghost sm" id="tReset">Remove trim</button></div>
+      <div class="bar"><label><input type="checkbox" id="oCom"> Allow comments</label><span class="mute" id="oStats"></span></div>
+      <div class="msg" id="oMsg"></div>
+    </div>
+  </section>
+  <aside>
+    <div class="card">
+      <div class="tabs"><button id="tabC" class="on">Comments</button><button id="tabT">Transcript</button></div>
+      <div id="paneC">
+        <div class="scroll" id="comments"></div>
+        <div id="cForm" style="margin-top:10px">
+          <input type="text" id="cName" placeholder="Your name" maxlength="60" style="width:100%;margin-bottom:6px">
+          <textarea id="cBody" rows="3" placeholder="Write a comment" maxlength="2000" style="width:100%"></textarea>
+          <div class="bar" style="margin-top:6px"><label class="mute"><input type="checkbox" id="cAt" checked> At <span id="cNow">0:00</span></label><span style="flex:1"></span><button class="btn sm" id="cSend">Comment</button></div>
+          <div class="msg" id="cMsg"></div>
+        </div>
+      </div>
+      <div id="paneT" class="hide"><div class="scroll" id="transcript"></div></div>
+    </div>
+  </aside>
+</main>
+<script>
+const API = "https://mtrrwfxmbewibsqrgtgu.supabase.co/functions/v1/rec";
+const $ = (id) => document.getElementById(id);
+const show = (id, on = true) => $(id).classList.toggle("hide", !on);
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = (s) => { s = Math.max(0, Math.floor(Number(s) || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+const id = new URLSearchParams(location.search).get("id") || "";
+let S = null, VK = null;
+try { S = localStorage.getItem("crm_s"); VK = localStorage.getItem("rec_vk"); if (!VK) { VK = Array.from(crypto.getRandomValues(new Uint8Array(12))).map((b) => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("rec_vk", VK); } $("cName").value = localStorage.getItem("rec_name") || ""; } catch (e) {}
+const api = async (body, keep) => { const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ s: S, id, ...body }), keepalive: !!keep }); return r.json(); };
+const v = $("vid"); let R = null, owner = false, viewId = null, watched = 0, lastT = null, maxPos = 0, tr = [];
+const t0 = () => Number(R.trim_start_s) || 0;
+const t1 = () => { const e = Number(R.trim_end_s); const d = isFinite(v.duration) ? v.duration : Number(R.duration_s) || 0; return e > 0 ? Math.min(e, d || e) : d; };
+
+function renderComments(list) {
+  $("comments").innerHTML = list.length ? "" : '<div class="mute">No comments yet.</div>';
+  for (const c of list) {
+    const d = document.createElement("div"); d.className = "c";
+    d.innerHTML = `<b>${esc(c.author)}</b>${c.is_owner ? ' <span class="mute">(Nystrom Digital)</span>' : ""} <span class="mute">${new Date(c.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>${owner ? ' <a href="#" class="mute" data-del="1">remove</a>' : ""}<div>${c.at_s != null ? `<span class="ts">${fmt(c.at_s - t0())}</span>` : ""}${esc(c.body).replace(/\n/g, "<br>")}</div>`;
+    d.querySelector(".ts")?.addEventListener("click", () => { v.currentTime = Number(c.at_s); v.play(); });
+    d.querySelector("[data-del]")?.addEventListener("click", async (e) => { e.preventDefault(); await api({ action: "comment_delete", comment_id: c.id }); d.remove(); });
+    $("comments").append(d);
+  }
+}
+function renderTranscript() {
+  const list = tr.filter((x) => x.t >= t0() - 1 && x.t <= t1() + 1);
+  $("transcript").innerHTML = list.length ? "" : '<div class="mute">No transcript for this video.</div>';
+  for (const x of list) { const d = document.createElement("div"); d.className = "line"; d.dataset.t = x.t; d.innerHTML = `<span class="ts">${fmt(x.t - t0())}</span>${esc(x.text)}`; d.onclick = () => { v.currentTime = x.t; v.play(); }; $("transcript").append(d); }
+}
+function ownerBox() {
+  show("owner", owner); if (!owner) return;
+  $("oTitle").value = R.title; $("oCom").checked = R.allow_comments;
+  $("trimNow").textContent = R.trim_start_s != null || R.trim_end_s != null ? `Trimmed to ${fmt(t0())} to ${fmt(t1())}.` : "Not trimmed.";
+}
+async function save(f) { const j = await api({ action: "update", ...f }); $("oMsg").textContent = j.error || (j.state === "login" ? "You are signed out. Sign in at /crm and reload." : ""); if (j.state === "login") return; if (!j.error) { Object.assign(R, f); head(); ownerBox(); renderTranscript(); } }
+function head() { document.title = R.title; $("title").textContent = R.title; $("meta").textContent = new Date(R.created_at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) + " · " + fmt(t1() - t0()); }
+
+async function boot() {
+  let j; try { j = await api({ action: "open", viewer_key: VK, referrer: document.referrer ? new URL(document.referrer).hostname : "", device: /Mobi|Android|iPhone/i.test(navigator.userAgent) ? "phone" : "computer" }); } catch (e) { return show("gone"); }
+  if (j.state !== "ok") return show("gone");
+  R = j.rec; owner = j.owner; viewId = j.view_id; tr = j.transcript || [];
+  show("page"); head(); ownerBox(); renderComments(j.comments); renderTranscript();
+  if (owner) { $("cName").classList.add("hide"); }
+  if (!R.allow_comments && !owner) show("cForm", false);
+  v.src = API + "?v=" + id; $("dl").href = API + "?v=" + id + "&dl=1";
+}
+v.addEventListener("loadedmetadata", () => { head(); if (t0() > 0) v.currentTime = t0(); });
+v.addEventListener("timeupdate", () => {
+  const t = v.currentTime; $("cNow").textContent = fmt(t - t0());
+  if (!v.paused && lastT != null && t > lastT && t - lastT < 2) watched += t - lastT;
+  lastT = t; maxPos = Math.max(maxPos, t);
+  if (R && Number(R.trim_end_s) > 0 && t >= t1() && !v.paused) { v.pause(); v.currentTime = t1(); }
+  if (R && t < t0() - 0.3) v.currentTime = t0();
+  const on = [...document.querySelectorAll(".line")].filter((l) => Number(l.dataset.t) <= t).pop();
+  document.querySelectorAll(".line.on").forEach((l) => l !== on && l.classList.remove("on")); on?.classList.add("on");
+});
+function beat(keep) { if (!viewId || !R) return; const span = Math.max(1, t1() - t0()); api({ action: "beat", view_id: viewId, watched_s: Math.round(watched), pct: Math.round(Math.min(1, Math.max(0, (maxPos - t0()) / span)) * 100) }, keep).catch(() => {}); }
+setInterval(() => { if (!v.paused) beat(); }, 10000);
+v.addEventListener("pause", () => beat()); v.addEventListener("ended", () => beat());
+addEventListener("pagehide", () => beat(true));
+$("speed").onchange = () => { v.playbackRate = Number($("speed").value); };
+$("copy").onclick = async () => { await navigator.clipboard.writeText(location.href).catch(() => {}); $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy link", 1500); };
+$("tabC").onclick = () => { $("tabC").classList.add("on"); $("tabT").classList.remove("on"); show("paneC"); show("paneT", false); };
+$("tabT").onclick = () => { $("tabT").classList.add("on"); $("tabC").classList.remove("on"); show("paneT"); show("paneC", false); };
+$("cSend").onclick = async () => {
+  $("cMsg").textContent = ""; const body = $("cBody").value.trim(), author = $("cName").value.trim();
+  if (!body || (!owner && !author)) { $("cMsg").textContent = "Add your name and a comment."; return; }
+  try { localStorage.setItem("rec_name", author); } catch (e) {}
+  const j = await api({ action: "comment", author, body, at_s: $("cAt").checked ? Math.round(v.currentTime * 10) / 10 : null });
+  if (j.error) { $("cMsg").textContent = j.error; return; } $("cBody").value = ""; renderComments(j.comments || []);
+};
+$("oSave").onclick = () => save({ title: $("oTitle").value.trim() || R.title });
+$("tStart").onclick = () => save({ trim_start_s: Math.round(v.currentTime * 10) / 10 });
+$("tEnd").onclick = () => save({ trim_end_s: Math.round(v.currentTime * 10) / 10 });
+$("tReset").onclick = () => save({ trim_start_s: null, trim_end_s: null });
+$("oCom").onchange = () => save({ allow_comments: $("oCom").checked });
+boot();
+</script>
+</body>
+</html>

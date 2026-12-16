@@ -40,13 +40,14 @@ iframe{width:100%;height:70vh;border:1px solid var(--line);border-radius:10px;ba
   <!-- owner -->
   <div class="card hide" id="needLogin"><h2>Sign in first</h2><div>This page uses the same sign-in as the CRM.</div><div style="margin-top:12px"><a class="btn" href="/crm/">Go to sign-in</a></div></div>
   <div id="owner" class="hide">
-    <div class="card"><h2>New agreement</h2>
+    <div class="card hide" id="pendCard" style="border-color:#c9d6f7;background:#f6f8fe"><h2>Waiting for your signature</h2><div class="mute">Created automatically from a new payment. Check the details, sign, and it goes to the client.</div><div id="pend"></div></div>
+    <div class="card" id="newCard"><h2 id="newH">New agreement</h2>
       <div class="two"><div><label class="f">Template</label><select id="nTpl"></select></div><div><label class="f">Agreement name (optional)</label><input type="text" id="nTitle" placeholder="Nystrom Digital LLC &amp; Client Service Agreement"></div>
       <div><label class="f">Client's full name</label><input type="text" id="nName"></div><div><label class="f">Client's email (the signing link goes here)</label><input type="email" id="nEmail"></div></div>
       <div class="two" id="nFields"></div>
       <label class="f">Your signature (saved on this computer for next time)</label><div id="nPad"></div>
       <div style="margin-top:12px"><button class="btn" id="nBtn">Create and sign as Nystrom Digital</button> <a class="btn ghost" id="nPreview" href="#">View the blank template</a></div>
-      <div class="mute" style="margin-top:6px">Creating it does not email anyone. You send it from the list below after checking the PDF.</div><div class="msg" id="nMsg"></div></div>
+      <div class="mute" style="margin-top:6px" id="nNote">Creating it does not email anyone. You send it from the list below after checking the PDF.</div><div class="msg" id="nMsg"></div></div>
     <div class="card"><h2>Agreements</h2><div id="list"></div></div>
   </div>
 </main>
@@ -57,6 +58,9 @@ const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 let S = null; try { S = localStorage.getItem("crm_s"); } catch (e) {}
 const api = async (body) => (await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ s: S, ...body }) })).json();
 const REF = new URLSearchParams(location.search).get("e");
+const INTAKE = "https://mtrrwfxmbewibsqrgtgu.supabase.co/functions/v1/sign-intake";
+const intake = async (body) => (await fetch(INTAKE, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ s: S, ...body }) })).json();
+let PENDING = null;
 
 // Signature pad: draw with mouse or finger, or type a name. value() returns a trimmed PNG data URL or null.
 function pad(host, saved) {
@@ -125,16 +129,33 @@ function render(j) {
       render(r); if (r.link) { const row = [...document.querySelectorAll("#list .item")].find((x) => x.innerHTML.includes(`pdf=${r.link_for}"`)); const box = row?.querySelector("[data-link]"); if (box) { box.classList.remove("hide"); box.textContent = "New signing link (older links stop working): " + r.link; } navigator.clipboard.writeText(r.link).catch(() => {}); } });
     $("list").append(d); }
 }
+function setPending(p) {
+  PENDING = p; $("newH").textContent = p ? "Agreement for " + (p.client_name || p.client_email) : "New agreement"; $("nBtn").textContent = p ? "Sign and send to client" : "Create and sign as Nystrom Digital";
+  $("nNote").textContent = p ? "Signing emails the agreement to " + (p.client_email || "the client") + " straight away." : "Creating it does not email anyone. You send it from the list below after checking the PDF.";
+  if (!p) return; $("nName").value = p.client_name || ""; $("nEmail").value = p.client_email || ""; $("nName").oninput && $("nName").oninput();
+  const set = (k, v) => { const i = document.querySelector(`#nFields [data-f="${k}"]`); if (i && v) { i.value = v; i.dispatchEvent(new Event("input")); } };
+  set("legal_entity", p.legal_entity); set("address", p.address); set("fee", p.fee); $("newCard").scrollIntoView({ behavior: "smooth" });
+}
+function renderPending(j) {
+  const list = j.pending || []; show("pendCard", list.length > 0); $("pend").innerHTML = "";
+  for (const p of list) { const d = document.createElement("div"); d.className = "item";
+    d.innerHTML = `<div><b>${esc(p.client_name || p.client_email)}</b><div class="mute">${esc(p.client_email)} · USD ${esc(p.fee)} per month · ${esc(p.description || "")}</div></div><div class="acts"><button class="btn sm" data-a="go">Review and sign</button><button class="btn ghost sm" data-a="no">Not needed</button></div>`;
+    d.querySelector("[data-a=go]").onclick = () => setPending(p);
+    d.querySelector("[data-a=no]").onclick = async (e) => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = "Tap again to remove"; return; } if (PENDING && PENDING.id === p.id) setPending(null); renderPending(await intake({ action: "dismiss", id: p.id })); };
+    $("pend").append(d); }
+  const want = new URLSearchParams(location.search).get("p"); const hit = want && !PENDING && list.find((x) => x.id === want); if (hit) setPending(hit);
+}
 async function owner() {
   if (!S) return show("needLogin"); const j = await api({}); if (j.state !== "in") return show("needLogin");
   let saved = null; try { saved = localStorage.getItem("sign_owner_sig"); } catch (e) {}
-  myPad = pad($("nPad"), saved); render(j);
+  myPad = pad($("nPad"), saved); render(j); intake({ action: "pending" }).then((r) => { if (r.state === "in") renderPending(r); }).catch(() => {});
   $("nBtn").onclick = async () => {
     const sig = myPad.value(); if (!sig) { $("nMsg").textContent = "Add your signature."; return; }
     const values = {}; document.querySelectorAll("#nFields [data-f]").forEach((i) => values[i.dataset.f] = i.value.trim());
     $("nBtn").disabled = true; const r = await api({ action: "create", template_id: $("nTpl").value, title: $("nTitle").value, client_name: $("nName").value, client_email: $("nEmail").value, values, signature: sig, owner_name: values.own_by || "" }); $("nBtn").disabled = false;
     if (r.state === "error") { $("nMsg").textContent = r.error; return; }
     if (r.created) { try { localStorage.setItem("sign_owner_sig", sig); } catch (e) {} }
+    if (r.created && PENDING) { const pid = PENDING.id; setPending(null); $("nMsg").textContent = "Signed. Sending to the client"; const sent = await api({ action: "send", id: r.created }); if (sent.state === "error") { render(r); $("nMsg").textContent = "Signed, but the email did not go out: " + sent.error + " Use Email to client in the list below."; return; } renderPending(await intake({ action: "done", id: pid, envelope_id: r.created })); render({ ...sent, created: r.created }); $("nMsg").textContent = ""; return; }
     render(r);
   };
 }

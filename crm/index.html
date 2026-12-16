@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Nystrom Digital CRM</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#16202e;--mute:#6b7686;--line:#e2e6ec;--brand:#1f4fd8;--ok:#177245;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer}.btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--line)}
+input,select,textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff}
+label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
+#login{max-width:360px;margin:12vh auto;background:var(--card);padding:26px;border-radius:14px;border:1px solid var(--line)}
+header{display:flex;gap:10px;align-items:center;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2;flex-wrap:wrap}
+header h1{font-size:17px;margin:0 8px 0 0}header input{max-width:260px}header .sp{flex:1}
+.tabs button{background:transparent;border:1px solid var(--line);border-radius:8px;padding:7px 11px;cursor:pointer}.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+#board{display:flex;gap:12px;padding:14px 16px;overflow-x:auto;align-items:flex-start}
+.col{flex:0 0 270px;background:#eceff3;border-radius:12px;padding:10px}.col h2{font-size:13px;margin:2px 4px 8px;display:flex;justify-content:space-between}
+.col small{color:var(--mute);font-weight:400}
+.deal{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;cursor:pointer}
+.deal b{display:block;font-size:14px}.deal span{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}.deal .due{color:var(--bad)}
+#list{padding:14px 16px}table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);font-size:14px}th{font-size:12px;color:var(--mute)}tr.row{cursor:pointer}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--card);border-left:1px solid var(--line);padding:18px;overflow:auto;z-index:5;box-shadow:-8px 0 30px rgba(0,0,0,.08)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hist{font-size:13px;color:var(--mute);border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
+.msg{color:var(--bad);font-size:13px;margin-top:8px;min-height:18px}.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="login">
+  <h1 style="margin:0 0 4px;font-size:20px">Nystrom Digital CRM</h1>
+  <div style="color:var(--mute)">Sign in with your email. We send you a code.</div>
+  <div id="stepEmail"><label for="em">Email</label><input id="em" type="email" autocomplete="email"><div style="margin-top:14px"><button class="btn" id="sendCode">Send code</button></div></div>
+  <div id="stepCode" class="hide"><label for="cd">6-digit code from the email</label><input id="cd" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><div style="margin-top:14px;display:flex;gap:8px"><button class="btn" id="verify">Sign in</button><button class="btn ghost" id="back">Use another email</button></div></div>
+  <div class="msg" id="lmsg"></div>
+</div>
+<div id="app" class="hide">
+  <header>
+    <h1>CRM</h1>
+    <div class="tabs"><button id="tBoard" class="on">Pipeline</button> <button id="tList">All deals</button></div>
+    <input id="q" placeholder="Search name, company, contact">
+    <span class="sp"></span><span id="sum" style="color:var(--mute);font-size:13px"></span>
+    <button class="btn" id="add">New deal</button><button class="btn ghost" id="out">Sign out</button>
+  </header>
+  <div class="msg" id="amsg" style="padding:0 16px"></div>
+  <div id="board"></div><div id="list" class="hide"></div>
+</div>
+<div id="drawer" class="hide"></div>
+<script>
+const API = "https://mtrrwfxmbewibsqrgtgu.supabase.co/functions/v1/crm";
+const $ = (id) => document.getElementById(id);
+let S = { session: null, stages: [], deals: [], view: "board", email: "" };
+try { S.session = localStorage.getItem("crm_s"); } catch (e) {}
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+async function call(body) {
+  const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, s: S.session }) });
+  return r.json();
+}
+function show(j) {
+  if (j.state === "in") {
+    if (j.session) { S.session = j.session; try { localStorage.setItem("crm_s", j.session); } catch (e) {} }
+    if (j.stages) { S.stages = j.stages; S.deals = j.deals; }
+    $("login").classList.add("hide"); $("app").classList.remove("hide"); $("amsg").textContent = j.error || ""; render();
+  } else if (j.state === "code_sent") {
+    $("stepEmail").classList.add("hide"); $("stepCode").classList.remove("hide"); $("lmsg").textContent = j.error || "If that address has access, a code is on its way."; $("cd").focus();
+  } else {
+    S.session = null; try { localStorage.removeItem("crm_s"); } catch (e) {}
+    $("app").classList.add("hide"); $("drawer").classList.add("hide"); $("login").classList.remove("hide");
+    $("stepCode").classList.add("hide"); $("stepEmail").classList.remove("hide"); $("lmsg").textContent = j.error || "";
+  }
+}
+const money = (d) => d.value != null ? (d.currency || "USD") + " " + Number(d.value).toLocaleString() : "";
+const today = () => new Date().toISOString().slice(0, 10);
+function match(d) { const q = $("q").value.trim().toLowerCase(); return !q || [d.title, d.company, d.contact_name, d.email].some((x) => String(x || "").toLowerCase().includes(q)); }
+function render() {
+  const deals = S.deals.filter(match);
+  const open = new Set(S.stages.filter((s) => s.is_open).map((s) => s.key));
+  const openDeals = deals.filter((d) => open.has(d.stage));
+  $("sum").textContent = openDeals.length + " open, " + deals.length + " in total";
+  $("board").classList.toggle("hide", S.view !== "board"); $("list").classList.toggle("hide", S.view !== "list");
+  $("tBoard").classList.toggle("on", S.view === "board"); $("tList").classList.toggle("on", S.view === "list");
+  if (S.view === "board") {
+    $("board").innerHTML = S.stages.filter((s) => s.is_open).map((s) => {
+      const ds = deals.filter((d) => d.stage === s.key);
+      return `<div class="col"><h2 title="${esc(s.hint)}">${esc(s.label)} <small>${ds.length}</small></h2>` + ds.map((d) =>
+        `<div class="deal" data-id="${d.id}"><b>${esc(d.title)}</b><span>${esc([d.contact_name, money(d)].filter(Boolean).join(" · "))}</span>` +
+        (d.next_step ? `<span>Next: ${esc(d.next_step)}</span>` : "") +
+        (d.follow_up_on ? `<span class="${d.follow_up_on <= today() ? "due" : ""}">Follow up ${esc(d.follow_up_on)}</span>` : "") + `</div>`).join("") + `</div>`;
+    }).join("");
+  } else {
+    const label = Object.fromEntries(S.stages.map((s) => [s.key, s.label]));
+    $("list").innerHTML = `<table><tr><th>Deal</th><th>Contact</th><th>Stage</th><th>Value</th><th>Follow up</th><th>Updated</th></tr>` + deals.map((d) =>
+      `<tr class="row" data-id="${d.id}"><td>${esc(d.title)}</td><td>${esc(d.contact_name || "")}</td><td>${esc(label[d.stage] || d.stage)}</td><td>${esc(money(d))}</td><td>${esc(d.follow_up_on || "")}</td><td>${esc((d.updated_at || "").slice(0, 10))}</td></tr>`).join("") + `</table>`;
+  }
+}
+function field(k, label, v, type) {
+  if (type === "area") return `<label>${label}</label><textarea data-k="${k}" rows="5">${esc(v)}</textarea>`;
+  return `<label>${label}</label><input data-k="${k}" type="${type || "text"}" value="${esc(v)}">`;
+}
+async function openDeal(id) {
+  const d = id ? S.deals.find((x) => x.id == id) : { stage: "lead", currency: "USD" };
+  if (!d) return;
+  const dr = $("drawer"); dr.classList.remove("hide");
+  dr.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:18px">${id ? "Deal" : "New deal"}</h2><button class="btn ghost" id="close">Close</button></div>` +
+    field("title", "Deal name", d.title) + `<div class="two"><div>${field("company", "Company", d.company)}</div><div>${field("contact_name", "Contact", d.contact_name)}</div></div>` +
+    `<div class="two"><div>${field("email", "Email", d.email, "email")}</div><div>${field("phone", "Phone", d.phone)}</div></div>` +
+    `<div class="two"><div><label>Stage</label><select data-k="stage">${S.stages.map((s) => `<option value="${s.key}" ${s.key === d.stage ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select></div><div>${field("follow_up_on", "Follow up on", d.follow_up_on, "date")}</div></div>` +
+    `<div class="two"><div>${field("value", "Monthly value", d.value, "number")}</div><div>${field("currency", "Currency", d.currency)}</div></div>` +
+    field("next_step", "Next step", d.next_step) + field("lost_reason", "Reason, if lost or declined", d.lost_reason) + field("notes", "Notes", d.notes, "area") +
+    `<div style="margin-top:14px"><button class="btn" id="save">Save</button></div><div class="msg" id="dmsg"></div>` +
+    (id ? `<label>Add a note to the history</label><textarea id="note" rows="2"></textarea><div style="margin-top:8px"><button class="btn ghost" id="addNote">Add note</button></div><div class="hist" id="hist">Loading history</div>` : "");
+  $("close").onclick = () => dr.classList.add("hide");
+  $("save").onclick = async () => {
+    const f = {}; dr.querySelectorAll("[data-k]").forEach((el) => f[el.dataset.k] = el.value);
+    const j = await call(id ? { action: "save", id, fields: f } : { action: "add", fields: f });
+    if (j.error) { $("dmsg").textContent = j.error; if (j.stages) { S.stages = j.stages; S.deals = j.deals; } return; }
+    dr.classList.add("hide"); show(j);
+  };
+  if (id) {
+    const hist = async () => { const j = await call({ action: "history", id }); if (j.state !== "in") return show(j);
+      $("hist").innerHTML = (j.history || []).map((h) => `<div style="margin-bottom:6px"><b>${esc((h.at || "").slice(0, 10))}</b> ${esc(h.kind === "stage" ? "Stage: " + (h.from_stage || "new") + " to " + h.to_stage : h.kind)}${h.note ? ": " + esc(h.note) : ""}</div>`).join("") || "No history yet."; };
+    $("addNote").onclick = async () => { const t = $("note").value.trim(); if (!t) return; await call({ action: "note", id, note: t }); $("note").value = ""; hist(); };
+    hist();
+  }
+}
+$("sendCode").onclick = async () => { S.email = $("em").value.trim(); if (!S.email) return; $("lmsg").textContent = "Sending"; show(await call({ action: "code", email: S.email })); };
+$("verify").onclick = async () => show(await call({ action: "verify", email: S.email, code: $("cd").value }));
+$("back").onclick = () => show({ state: "login" });
+$("out").onclick = async () => show(await call({ action: "logout" }));
+$("add").onclick = () => openDeal(null);
+$("tBoard").onclick = () => { S.view = "board"; render(); }; $("tList").onclick = () => { S.view = "list"; render(); };
+$("q").oninput = render;
+document.addEventListener("click", (e) => { const el = e.target.closest("[data-id]"); if (el) openDeal(Number(el.dataset.id)); });
+if (S.session) call({ action: "list" }).then(show).catch(() => show({ state: "login" }));
+</script>
+</body>
+</html>

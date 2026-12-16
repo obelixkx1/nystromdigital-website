@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Sign | Nystrom Digital</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#16202e;--mute:#6b7686;--line:#e2e6ec;--brand:#1f4fd8;--ok:#177245;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;text-decoration:none;display:inline-block}.btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--line)}.btn.sm{padding:5px 9px;font-size:13px}.btn:disabled{opacity:.5;cursor:default}
+input[type=text],input[type=email],select{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff}
+label.f{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
+header{display:flex;gap:10px;align-items:center;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line)}header h1{font-size:17px;margin:0;flex:1}
+main{max-width:920px;margin:0 auto;padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}.card h2{font-size:16px;margin:0 0 10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}@media(max-width:700px){.two{grid-template-columns:1fr}}
+.mute{color:var(--mute);font-size:13px}.msg{color:var(--bad);font-size:13.5px;min-height:18px;margin-top:8px}.hide{display:none!important}
+.item{padding:12px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:6px 12px}.item:first-child{border-top:0}.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.pill{font-size:12px;border-radius:20px;padding:2px 9px;background:#eef1f5;color:#44505f}.pill.signed{background:#e2f4ea;color:var(--ok)}.pill.sent,.pill.viewed{background:#e8eefc;color:var(--brand)}.pill.void{background:#fbe9e7;color:var(--bad)}
+iframe{width:100%;height:70vh;border:1px solid var(--line);border-radius:10px;background:#fff}
+.pad{border:1px dashed #9aa5b4;border-radius:10px;background:#fff;touch-action:none;width:100%;height:150px;display:block}
+.tabs{display:flex;gap:6px;margin-bottom:8px}.tabs button{background:transparent;border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.consent{display:flex;gap:8px;align-items:flex-start;margin:14px 0}
+</style>
+</head>
+<body>
+<header><h1 id="hTitle">Agreements</h1><span class="mute" id="who"></span><a class="btn ghost sm hide" id="toolsLink" href="/tools/">All tools</a></header>
+<main>
+  <!-- client -->
+  <div id="cGone" class="card hide"><h2>This link is not valid</h2><div class="mute">It may have been replaced by a newer link or the agreement was withdrawn. Please ask for a new link.</div></div>
+  <div id="cView" class="hide">
+    <div class="card"><h2 id="cTitle"></h2><div class="mute" id="cSub"></div><div style="margin:12px 0"><a class="btn ghost sm" id="cOpen" target="_blank" rel="noopener">Open the agreement in a new tab</a></div><iframe id="cFrame" title="Agreement"></iframe></div>
+    <div class="card" id="cSign"><h2>Sign the agreement</h2><div id="cFields"></div>
+      <label class="f">Your signature</label><div id="cPad"></div>
+      <label class="consent"><input type="checkbox" id="cConsent"><span>I have read the agreement and I agree to sign it electronically. My electronic signature is as valid as a handwritten one.</span></label>
+      <button class="btn" id="cBtn">Sign agreement</button><div class="msg" id="cMsg"></div></div>
+    <div class="card hide" id="cDone"><h2>Signed. Thank you.</h2><div>Both parties have signed. A copy has been sent to your email, and you can download it here any time.</div><div style="margin-top:12px"><a class="btn" id="cDl" target="_blank" rel="noopener">Download the signed agreement</a></div></div>
+  </div>
+  <!-- owner -->
+  <div class="card hide" id="needLogin"><h2>Sign in first</h2><div>This page uses the same sign-in as the CRM.</div><div style="margin-top:12px"><a class="btn" href="/crm/">Go to sign-in</a></div></div>
+  <div id="owner" class="hide">
+    <div class="card"><h2>New agreement</h2>
+      <div class="two"><div><label class="f">Template</label><select id="nTpl"></select></div><div><label class="f">Agreement name (optional)</label><input type="text" id="nTitle" placeholder="Nystrom Digital LLC &amp; Client Service Agreement"></div>
+      <div><label class="f">Client's full name</label><input type="text" id="nName"></div><div><label class="f">Client's email (the signing link goes here)</label><input type="email" id="nEmail"></div></div>
+      <div class="two" id="nFields"></div>
+      <label class="f">Your signature (saved on this computer for next time)</label><div id="nPad"></div>
+      <div style="margin-top:12px"><button class="btn" id="nBtn">Create and sign as Nystrom Digital</button> <a class="btn ghost" id="nPreview" href="#">View the blank template</a></div>
+      <div class="mute" style="margin-top:6px">Creating it does not email anyone. You send it from the list below after checking the PDF.</div><div class="msg" id="nMsg"></div></div>
+    <div class="card"><h2>Agreements</h2><div id="list"></div></div>
+  </div>
+</main>
+<script>
+const API = "https://mtrrwfxmbewibsqrgtgu.supabase.co/functions/v1/sign";
+const $ = (id) => document.getElementById(id); const show = (id, on = true) => $(id).classList.toggle("hide", !on);
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let S = null; try { S = localStorage.getItem("crm_s"); } catch (e) {}
+const api = async (body) => (await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ s: S, ...body }) })).json();
+const REF = new URLSearchParams(location.search).get("e");
+
+// Signature pad: draw with mouse or finger, or type a name. value() returns a trimmed PNG data URL or null.
+function pad(host, saved) {
+  host.innerHTML = '<div class="tabs"><button type="button" class="on" data-m="draw">Draw</button><button type="button" data-m="type">Type</button><button type="button" data-m="clear" style="margin-left:auto">Clear</button></div><canvas class="pad" width="900" height="225"></canvas><input type="text" class="hide" placeholder="Type your full name" style="margin-top:8px" maxlength="80">';
+  const cv = host.querySelector("canvas"), cx = cv.getContext("2d"), inp = host.querySelector("input"); let mode = "draw", down = false, dirty = false, last = null;
+  cx.lineWidth = 4; cx.lineCap = "round"; cx.lineJoin = "round"; cx.strokeStyle = "#14204a"; cx.fillStyle = "#14204a";
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  const clear = () => { cx.clearRect(0, 0, cv.width, cv.height); dirty = false; };
+  cv.addEventListener("pointerdown", (e) => { if (mode !== "draw") return; down = true; last = pos(e); cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointermove", (e) => { if (!down) return; const p = pos(e); cx.beginPath(); cx.moveTo(...last); cx.lineTo(...p); cx.stroke(); last = p; dirty = true; });
+  cv.addEventListener("pointerup", () => { down = false; });
+  const typed = () => { clear(); const t = inp.value.trim(); if (!t) return; let size = 110; cx.font = `italic ${size}px "Brush Script MT","Segoe Script","Snell Roundhand",cursive`; while (cx.measureText(t).width > cv.width - 60 && size > 30) { size -= 6; cx.font = `italic ${size}px "Brush Script MT","Segoe Script","Snell Roundhand",cursive`; } cx.textBaseline = "middle"; cx.fillText(t, 30, cv.height / 2); dirty = true; };
+  inp.addEventListener("input", typed);
+  host.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => { if (b.dataset.m === "clear") { clear(); inp.value = ""; return; } mode = b.dataset.m; host.querySelectorAll("[data-m=draw],[data-m=type]").forEach((x) => x.classList.toggle("on", x === b)); inp.classList.toggle("hide", mode !== "type"); if (mode === "type") { typed(); inp.focus(); } });
+  if (saved) { const im = new Image(); im.onload = () => { const sc = Math.min((cv.width - 40) / im.width, (cv.height - 30) / im.height); cx.drawImage(im, 20, (cv.height - im.height * sc) / 2, im.width * sc, im.height * sc); dirty = true; }; im.src = saved; }
+  return { value() { if (!dirty) return null; const d = cx.getImageData(0, 0, cv.width, cv.height).data; let x0 = cv.width, y0 = cv.height, x1 = 0, y1 = 0; for (let y = 0; y < cv.height; y += 2) for (let x = 0; x < cv.width; x += 2) if (d[(y * cv.width + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } if (x1 <= x0 || y1 <= y0) return null; const o = document.createElement("canvas"); o.width = x1 - x0 + 16; o.height = y1 - y0 + 16; o.getContext("2d").drawImage(cv, x0 - 8, y0 - 8, o.width, o.height, 0, 0, o.width, o.height); return o.toDataURL("image/png"); } };
+}
+
+// ---------- client ----------
+async function client() {
+  $("hTitle").textContent = "Nystrom Digital";
+  const j = await api({ action: "open", ref: REF }); if (j.state !== "ok") return show("cGone");
+  const e = j.env; document.title = e.title; show("cView"); $("cTitle").textContent = e.title;
+  const url = API + "?pdf=" + encodeURIComponent(REF); $("cOpen").href = url; $("cFrame").src = url + "#view=FitH"; $("cDl").href = url;
+  if (e.status === "signed") { $("cSub").textContent = "Signed by both parties."; show("cSign", false); return show("cDone"); }
+  $("cSub").textContent = `${e.owner_name} at ${e.company} has signed this agreement and sent it to ${e.client_name} for signature. Please read it, then sign below.`;
+  const texts = e.fields.filter((f) => f.type === "text");
+  $("cFields").innerHTML = texts.map((f) => `<label class="f">${esc(f.label)}${f.required ? " *" : ""}</label><input type="text" data-f="${esc(f.id)}" maxlength="300">`).join("");
+  const p = pad($("cPad"));
+  $("cBtn").onclick = async () => {
+    $("cMsg").textContent = ""; const values = {}; document.querySelectorAll("#cFields [data-f]").forEach((i) => values[i.dataset.f] = i.value.trim());
+    for (const f of texts) if (f.required && !values[f.id]) { $("cMsg").textContent = "Please fill in: " + f.label; return; }
+    const sig = p.value(); if (!sig) { $("cMsg").textContent = "Please add your signature."; return; }
+    if (!$("cConsent").checked) { $("cMsg").textContent = "Please tick the box to agree to sign electronically."; return; }
+    $("cBtn").disabled = true; $("cBtn").textContent = "Signing";
+    let r; try { r = await api({ action: "sign", ref: REF, values, signature: sig, consent: true }); } catch (err) { r = { error: "Connection problem. Please try again." }; }
+    if (r.error || !r.ok) { $("cBtn").disabled = false; $("cBtn").textContent = "Sign agreement"; $("cMsg").textContent = r.error || "Something went wrong. Please try again."; return; }
+    show("cSign", false); show("cDone"); $("cSub").textContent = "Signed by both parties."; $("cFrame").src = url + "&t=" + Date.now() + "#view=FitH"; $("cDone").scrollIntoView({ behavior: "smooth" });
+  };
+}
+
+// ---------- owner ----------
+// Opens a PDF in a new tab without putting the session in the address bar or browser history.
+async function openPdf(q, btn) { const t = btn.textContent; btn.textContent = "Opening"; const w = window.open("", "_blank"); try { const r = await fetch(API + "?" + q + "&s=" + S); if (!r.ok) throw 0; const u = URL.createObjectURL(await r.blob()); if (w) w.location = u; else location.href = u; } catch (e) { if (w) w.close(); $("nMsg").textContent = "Could not open the PDF."; } btn.textContent = t; }
+let T = [], myPad = null;
+function fieldsFor(t) {
+  const fs = (t.fields || []).filter((f) => f.role === "owner" && f.type === "text");
+  $("nFields").innerHTML = fs.map((f) => `<div><label class="f">${esc(f.label)}</label><input type="text" data-f="${esc(f.id)}" data-from="${esc(f.from || "")}" value="${esc(f.default || "")}" maxlength="300"></div>`).join("");
+  const sync = () => document.querySelectorAll("#nFields [data-from]").forEach((i) => { const from = i.dataset.from; if (!from || i.dataset.touched) return; const src = from === "client_name" ? $("nName") : from === "client_email" ? $("nEmail") : document.querySelector(`#nFields [data-f="${from}"]`); if (src) i.value = src.value; });
+  document.querySelectorAll("#nFields input").forEach((i) => i.addEventListener("input", () => { i.dataset.touched = 1; sync(); }));
+  $("nName").oninput = sync; $("nEmail").oninput = sync; $("nPreview").onclick = (ev) => { ev.preventDefault(); openPdf("template=" + encodeURIComponent(t.id), ev.target); };
+}
+function render(j) {
+  $("who").textContent = j.email; show("toolsLink"); show("owner"); $("nMsg").textContent = j.error || "";
+  T = j.templates || []; if (!$("nTpl").options.length) { $("nTpl").innerHTML = T.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join(""); if (T[0]) fieldsFor(T[0]); $("nTpl").onchange = () => fieldsFor(T.find((t) => t.id === $("nTpl").value)); }
+  if (j.created) { ["nName", "nEmail", "nTitle"].forEach((i) => $(i).value = ""); if (T[0]) fieldsFor(T.find((t) => t.id === $("nTpl").value) || T[0]); }
+  $("list").innerHTML = j.envelopes.length ? "" : '<div class="mute">No agreements yet.</div>';
+  const d8 = (x) => x ? new Date(x).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+  for (const e of j.envelopes) { const d = document.createElement("div"); d.className = "item"; const open = e.status !== "signed" && e.status !== "void";
+    const st = { draft: "Not sent yet", sent: "Sent " + d8(e.sent_at), viewed: "Opened " + d8(e.viewed_at), signed: "Signed " + d8(e.signed_at), void: "Cancelled" }[e.status];
+    d.innerHTML = `<div><b>${esc(e.title)}</b> <span class="pill ${e.status}">${st}</span><div class="mute">${esc(e.client_name)} · ${esc(e.client_email)} · created ${d8(e.created_at)}</div><div class="mute hide" data-link></div></div><div class="acts"><button class="btn ghost sm" data-pdf="pdf=${e.id}">${e.status === "signed" ? "Signed PDF" : "View PDF"}</button>${open ? `<button class="btn sm" data-a="send">${e.status === "draft" ? "Email to client" : "Email again"}</button><button class="btn ghost sm" data-a="link">Copy signing link</button><button class="btn ghost sm" data-a="void">Cancel</button>` : ""}</div>`;
+    d.querySelector("[data-pdf]").onclick = (ev) => openPdf(ev.target.dataset.pdf, ev.target);
+    d.querySelectorAll("[data-a]").forEach((b) => b.onclick = async () => { const a = b.dataset.a;
+      if (a !== "link" && !b.dataset.sure) { b.dataset.sure = 1; b.dataset.t = b.textContent; b.textContent = a === "send" ? `Tap again to email ${e.client_email}` : "Tap again to cancel it"; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = b.dataset.t; } }, 5000); return; }
+      b.disabled = true; const r = await api({ action: a, id: e.id }); if (r.state === "error") { b.disabled = false; $("nMsg").textContent = r.error; return; }
+      render(r); if (r.link) { const row = [...document.querySelectorAll("#list .item")].find((x) => x.innerHTML.includes(`pdf=${r.link_for}"`)); const box = row?.querySelector("[data-link]"); if (box) { box.classList.remove("hide"); box.textContent = "New signing link (older links stop working): " + r.link; } navigator.clipboard.writeText(r.link).catch(() => {}); } });
+    $("list").append(d); }
+}
+async function owner() {
+  if (!S) return show("needLogin"); const j = await api({}); if (j.state !== "in") return show("needLogin");
+  let saved = null; try { saved = localStorage.getItem("sign_owner_sig"); } catch (e) {}
+  myPad = pad($("nPad"), saved); render(j);
+  $("nBtn").onclick = async () => {
+    const sig = myPad.value(); if (!sig) { $("nMsg").textContent = "Add your signature."; return; }
+    const values = {}; document.querySelectorAll("#nFields [data-f]").forEach((i) => values[i.dataset.f] = i.value.trim());
+    $("nBtn").disabled = true; const r = await api({ action: "create", template_id: $("nTpl").value, title: $("nTitle").value, client_name: $("nName").value, client_email: $("nEmail").value, values, signature: sig, owner_name: values.own_by || "" }); $("nBtn").disabled = false;
+    if (r.state === "error") { $("nMsg").textContent = r.error; return; }
+    if (r.created) { try { localStorage.setItem("sign_owner_sig", sig); } catch (e) {} }
+    render(r);
+  };
+}
+(REF ? client() : owner()).catch(() => { if (REF) show("cGone"); });
+</script>
+</body>
+</html>

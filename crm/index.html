@@ -61,7 +61,7 @@ async function call(body) {
 function show(j) {
   if (j.state === "in") {
     if (j.session) { S.session = j.session; try { localStorage.setItem("crm_s", j.session); } catch (e) {} }
-    if (j.stages) { S.stages = j.stages; S.deals = j.deals; }
+    if (j.stages) { S.stages = named(j.stages); S.deals = j.deals; }
     $("login").classList.add("hide"); $("app").classList.remove("hide"); $("amsg").textContent = j.error || ""; render();
   } else if (j.state === "code_sent") {
     $("stepEmail").classList.add("hide"); $("stepCode").classList.remove("hide"); $("lmsg").textContent = j.error || "If that address has access, a code is on its way."; $("cd").focus();
@@ -71,6 +71,11 @@ function show(j) {
     $("stepCode").classList.add("hide"); $("stepEmail").classList.remove("hide"); $("lmsg").textContent = j.error || "";
   }
 }
+// Column names and order follow the old Pipedrive pipeline. Stages Pipedrive did not have keep their own names.
+const PD = { lead: ["New lead", 1], contacted: ["Contacted", 2], unqualified: ["unQualified/no follow up needed", 3], call_booked: ["Pitch Scheduled", 4],
+  proposal_sent: ["PDF proposal sent", 5], declined: ["Follow up - Currently Declined", 6], follow_up: ["Follow up - No decision", 7], won: ["Closed", 8],
+  cold: ["Already sent 5 emails", 9], lost: ["Lost", 10] };
+const named = (st) => st.map((s) => ({ ...s, label: (PD[s.key] || [s.label])[0], sort: (PD[s.key] || [0, 50 + s.sort])[1] })).sort((x, y) => x.sort - y.sort);
 const money = (d) => d.value != null ? (d.currency || "USD") + " " + Number(d.value).toLocaleString() : "";
 const today = () => new Date().toISOString().slice(0, 10);
 function match(d) { const q = $("q").value.trim().toLowerCase(); return !q || [d.title, d.company, d.contact_name, d.email].some((x) => String(x || "").toLowerCase().includes(q)); }
@@ -82,7 +87,7 @@ function render() {
   $("board").classList.toggle("hide", S.view !== "board"); $("list").classList.toggle("hide", S.view !== "list");
   $("tBoard").classList.toggle("on", S.view === "board"); $("tList").classList.toggle("on", S.view === "list");
   if (S.view === "board") {
-    $("board").innerHTML = S.stages.filter((s) => s.is_open).map((s) => {
+    $("board").innerHTML = S.stages.map((s) => {
       const ds = deals.filter((d) => d.stage === s.key);
       return `<div class="col"><h2 title="${esc(s.hint)}">${esc(s.label)} <small>${ds.length}</small></h2>` + ds.map((d) =>
         `<div class="deal" data-id="${d.id}"><b>${esc(d.title)}</b><span>${esc([d.contact_name, money(d)].filter(Boolean).join(" · "))}</span>` +
@@ -115,7 +120,7 @@ async function openDeal(id) {
   $("save").onclick = async () => {
     const f = {}; dr.querySelectorAll("[data-k]").forEach((el) => f[el.dataset.k] = el.value);
     const j = await call(id ? { action: "save", id, fields: f } : { action: "add", fields: f });
-    if (j.error) { $("dmsg").textContent = j.error; if (j.stages) { S.stages = j.stages; S.deals = j.deals; } return; }
+    if (j.error) { $("dmsg").textContent = j.error; if (j.stages) { S.stages = named(j.stages); S.deals = j.deals; } return; }
     dr.classList.add("hide"); show(j);
   };
   if (id) {

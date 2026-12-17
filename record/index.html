@@ -48,16 +48,16 @@ video.prev{width:100%;max-height:420px;background:#000;border-radius:10px;margin
     <h2>New recording</h2>
     <label class="f" for="title">Title</label><input type="text" id="title" placeholder="For example: Meta account walkthrough for Karbonrens" maxlength="200">
     <div class="opts">
+      <label><input type="checkbox" id="oCam" checked> Camera bubble</label>
       <label><input type="checkbox" id="oMic" checked> Microphone</label>
       <label><input type="checkbox" id="oSys" checked> Computer sound</label>
       <label><input type="checkbox" id="oTr" checked> Transcript</label>
       <label>Language <select id="oLang" style="width:auto;padding:5px 8px"><option value="en-US">English</option><option value="nb-NO">Norwegian</option><option value="es-MX">Spanish</option></select></label>
     </div>
     <div class="row">
-      <button class="btn ghost" id="camBtn">Show camera bubble</button>
       <button class="btn" id="startBtn">Start recording</button>
     </div>
-    <div class="mute" style="margin-top:10px">Chrome asks which screen or window to share. Pick "Entire screen" if you want the camera bubble in the video. The bubble floats on top of everything and you can drag it.</div>
+    <div class="mute" style="margin-top:10px">A small floating panel opens with your camera and the Pause and Stop buttons. It stays on top, so you can leave this page. Share a window or a tab and the panel stays out of the video, with your camera placed in the corner. If you share the entire screen, the panel itself is in the video, and its buttons only show while you point at it.</div>
     <div class="msg" id="setupMsg"></div>
   </div>
 
@@ -122,52 +122,122 @@ async function boot() {
   if (!navigator.mediaDevices?.getDisplayMedia) { $("setupMsg").textContent = "This browser cannot record the screen. Use Chrome on your computer."; $("startBtn").disabled = true; }
 }
 
-// ---- camera bubble ----
-let camStream = null, pipWin = null;
-$("camBtn").onclick = async () => {
-  $("setupMsg").textContent = "";
-  if (pipWin) { pipWin.close(); return; }
+// ---- floating panel: camera bubble and controls ----
+// A small window that stays on top of everything. It holds the camera and the Start, Pause and Stop buttons,
+// so the recorder page itself can stay in the background.
+let camStream = null, pip = null, P = {}, camOn = true, worker = null, composed = false, starting = false;
+const PANEL_CSS = `*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:#16202e;color:#fff;font:13px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;overflow:hidden;user-select:none}
+#bub{position:relative;flex:1;min-height:0;aspect-ratio:1;max-width:calc(100vw - 20px);margin:10px auto 6px;border-radius:50%;overflow:hidden;background:#0b1220;border:3px solid #fff}
+#cam{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}#nocam{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa6b8;text-align:center;padding:10px}
+#cnt{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font:700 72px/1 system-ui;background:rgba(22,32,46,.7)}
+#ctl{width:100%;padding:0 10px 10px;text-align:center;transition:opacity .15s}#st{font:600 18px/1.2 ui-monospace,Consolas,monospace;margin-bottom:6px;display:none}
+#dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#e5484d;margin-right:7px;animation:b 1s infinite}@keyframes b{50%{opacity:.25}}body.paused #dot{animation:none;background:#e6961e}
+button{font:inherit;border:0;border-radius:8px;padding:8px 10px;cursor:pointer;color:#fff;background:#2b3a52}button:hover{background:#38496a}#go{background:#1f4fd8;width:100%;font-weight:600;padding:10px}#stop{background:#d23b30}
+#btns{display:flex;gap:6px;justify-content:center}#btns button{flex:1}#hint{color:#9aa6b8;font-size:11.5px;margin-top:6px;min-height:15px}
+body.rec #st{display:block}body.rec #go{display:none}body:not(.rec) #pause,body:not(.rec) #stop{display:none}
+body.mon.rec #ctl{opacity:0}body.mon.rec:hover #ctl{opacity:1}body.nocam #cam{visibility:hidden}body:not(.nocam) #nocam{display:none}`;
+async function openPanel() {
+  if (!window.documentPictureInPicture) return null;
+  if (pip) return pip;
+  pip = await documentPictureInPicture.requestWindow({ width: 270, height: 350 });
+  const d = pip.document; const st = d.createElement("style"); st.textContent = PANEL_CSS; d.head.append(st);
+  d.body.innerHTML = '<div id="bub"><video id="cam" muted autoplay playsinline></video><div id="nocam">Camera off</div><div id="cnt"></div></div><div id="ctl"><div id="st"><span id="dot"></span><span id="tm">00:00</span></div><button id="go">Start recording</button><div id="btns"><button id="pause">Pause</button><button id="stop">Stop</button><button id="camT">Camera</button></div><div id="hint"></div></div>';
+  P = { body: d.body }; for (const k of ["cam", "cnt", "tm", "go", "pause", "stop", "camT", "hint"]) P[k] = d.getElementById(k);
+  P.go.onclick = () => begin(false); P.pause.onclick = togglePause; P.stop.onclick = stop; P.camT.onclick = toggleCam;
+  pip.addEventListener("pagehide", () => { pip = null; P = {}; if (!rec && !starting) stopCam(); });
+  syncPanel(); return pip;
+}
+function closePanel() { const w = pip; pip = null; P = {}; try { w && w.close(); } catch (e) {} }
+function hint(text) { if (P.hint) P.hint.textContent = text || ""; }
+function syncPanel() {
+  if (!P.body) return;
+  P.body.classList.toggle("rec", !!rec); P.body.classList.toggle("paused", !!rec && rec.state === "paused");
+  P.body.classList.toggle("nocam", !camStream || !camOn); P.body.classList.toggle("mon", !!rec && !composed);
+  P.pause.textContent = rec && rec.state === "paused" ? "Resume" : "Pause";
+  P.camT.textContent = camStream && camOn ? "Hide camera" : "Show camera";
+  if (camStream && P.cam.srcObject !== camStream) { P.cam.srcObject = camStream; P.cam.play().catch(() => {}); }
+  if (!camStream) P.cam.srcObject = null;
+}
+async function startCam() {
+  if (camStream) return;
+  camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 640, facingMode: "user" }, audio: false });
+  camOn = true; syncPanel();
+}
+function stopCam() { camStream?.getTracks().forEach((t) => t.stop()); camStream = null; syncPanel(); }
+async function toggleCam() {
+  if (!camStream) { if (rec) return; try { await startCam(); } catch (e) { hint("Camera not available."); } return; }
+  if (!rec) { stopCam(); return; }
+  camOn = !camOn; worker?.postMessage({ type: "cam", on: camOn }); syncPanel();
+}
+// Camera into the corner of the screen video (see compose.js). Returns the track to record, or null if this browser cannot do it.
+function startCompose(screenTrack, camTrack) {
+  if (!window.MediaStreamTrackProcessor || !window.MediaStreamTrackGenerator) return null;
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 480, height: 480, facingMode: "user" }, audio: false });
-    const v = document.createElement("video"); v.srcObject = camStream; v.muted = true; v.autoplay = true; v.playsInline = true;
-    if (window.documentPictureInPicture) {
-      pipWin = await documentPictureInPicture.requestWindow({ width: 260, height: 260 });
-      pipWin.document.body.style.cssText = "margin:0;background:#000;overflow:hidden";
-      v.style.cssText = "width:100vw;height:100vh;object-fit:cover;transform:scaleX(-1)"; pipWin.document.body.append(v); v.play();
-      pipWin.addEventListener("pagehide", closeCam);
-    } else { v.style.display = "none"; document.body.append(v); await v.play(); await v.requestPictureInPicture(); v.addEventListener("leavepictureinpicture", closeCam); pipWin = { close: () => document.exitPictureInPicture().catch(() => {}) }; }
-    $("camBtn").textContent = "Hide camera bubble";
-  } catch (e) { closeCam(); $("setupMsg").textContent = "Could not open the camera: " + (e.message || e); }
-};
-function closeCam() { camStream?.getTracks().forEach((t) => t.stop()); camStream = null; pipWin = null; $("camBtn").textContent = "Show camera bubble"; }
+    const sp = new MediaStreamTrackProcessor({ track: screenTrack }), cp = new MediaStreamTrackProcessor({ track: camTrack }), gen = new MediaStreamTrackGenerator({ kind: "video" });
+    worker = new Worker("compose.js");
+    worker.postMessage({ type: "start", screen: sp.readable, cam: cp.readable, out: gen.writable }, [sp.readable, cp.readable, gen.writable]);
+    worker.postMessage({ type: "cam", on: camOn });
+    return gen;
+  } catch (e) { worker = null; return null; }
+}
+function endCompose() { if (!worker) return; const w = worker; worker = null; try { w.postMessage({ type: "stop" }); } catch (e) {} setTimeout(() => w.terminate(), 800); }
 
 // ---- recording ----
 let rec = null, chunks = [], streams = [], actx = null, t0 = 0, pausedMs = 0, pauseAt = 0, tick = null, sr = null, lines = [], blob = null, dur = 0, recId = null, stopping = false;
 const elapsed = () => (rec ? ((pauseAt || performance.now()) - t0 - pausedMs) / 1000 : 0);
 $("startBtn").onclick = async () => {
   $("setupMsg").textContent = "";
+  let panel = null;
+  try { panel = await openPanel(); } catch (e) { panel = null; }   // first, while the click still counts
+  if (!panel) return begin(false);                                  // browser without a floating panel: carry on from the page
+  if ($("oCam").checked) { try { await startCam(); } catch (e) { hint("Camera not available, recording without it."); } }
+  begin(true);                                                      // usually works straight away; if not, the panel's button starts it
+};
+async function begin(auto) {
+  if (rec || starting) return;
+  starting = true; $("setupMsg").textContent = ""; hint("Choose what to share");
   let screen;
   try { screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: $("oSys").checked }); }
-  catch (e) { $("setupMsg").textContent = e.name === "NotAllowedError" ? "Nothing was shared, so nothing was recorded." : "Could not start: " + (e.message || e); return; }
+  catch (e) {
+    starting = false;
+    if (auto && pip && e.name !== "NotAllowedError") { hint("Press Start recording"); return; }
+    const m = e.name === "NotAllowedError" ? "Nothing was shared, so nothing was recorded." : "Could not start: " + (e.message || e);
+    $("setupMsg").textContent = m; hint(e.name === "NotAllowedError" ? "Nothing was shared. Press Start recording to try again." : "Could not start."); return;
+  }
   streams = [screen]; let mic = null;
   if ($("oMic").checked) { try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); streams.push(mic); } catch (e) { $("setupMsg").textContent = "Microphone not available, recording without it."; } }
-  const tracks = [screen.getVideoTracks()[0]];
+  if ($("oCam").checked && !camStream) { try { await startCam(); } catch (e) { /* no camera: record without it */ } }
+  const screenTrack = screen.getVideoTracks()[0];
+  const surface = (screenTrack.getSettings && screenTrack.getSettings().displaySurface) || "";
+  // Entire screen with the panel open: the panel is in the picture, so the camera is not added a second time.
+  let videoTrack = screenTrack; composed = false;
+  if (camStream && !(surface === "monitor" && pip)) {
+    const camCopy = camStream.getVideoTracks()[0].clone(); streams.push(new MediaStream([camCopy]));
+    const out = startCompose(screenTrack, camCopy);
+    if (out) { videoTrack = out; composed = true; }
+  }
+  const tracks = [videoTrack];
   const sys = screen.getAudioTracks()[0];
   if (mic && sys) { actx = new AudioContext(); const dest = actx.createMediaStreamDestination(); actx.createMediaStreamSource(new MediaStream([sys])).connect(dest); actx.createMediaStreamSource(mic).connect(dest); tracks.push(dest.stream.getAudioTracks()[0]); }
   else if (mic) tracks.push(mic.getAudioTracks()[0]); else if (sys) tracks.push(sys);
   // 3, 2, 1
-  show("count"); for (const n of [3, 2, 1]) { $("count").textContent = n; await new Promise((r) => setTimeout(r, 800)); } show("count", false);
+  hint(""); if (!pip) show("count"); if (P.cnt) P.cnt.style.display = "flex";
+  for (const n of [3, 2, 1]) { $("count").textContent = n; if (P.cnt) P.cnt.textContent = n; await new Promise((r) => setTimeout(r, 800)); }
+  show("count", false); if (P.cnt) P.cnt.style.display = "none";
   const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m));
   chunks = []; lines = []; blob = null; stopping = false; pausedMs = 0; pauseAt = 0;
   rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: 2500000, audioBitsPerSecond: 128000, videoKeyFrameIntervalDuration: 2000 });
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-  rec.onstop = finish;
-  screen.getVideoTracks()[0].addEventListener("ended", stop);
-  rec.start(1000); t0 = performance.now();
+  rec.onstop = () => { endCompose(); closePanel(); stopCam(); finish(); };
+  screenTrack.addEventListener("ended", stop);
+  rec.start(1000); t0 = performance.now(); starting = false;
   show("setup", false); show("done", false); show("live");
-  tick = setInterval(() => { $("timer").textContent = fmt(elapsed()); }, 250);
+  $("pauseBtn").textContent = "Pause"; $("dot").style.animation = "";
+  $("liveNote").textContent = !pip ? "Recording. You can switch to other windows." : composed ? "Recording. The floating panel is not in the video; your camera is placed in the corner." : "Recording the entire screen. The floating panel is in the video; its buttons only show while you point at it.";
+  syncPanel();
+  tick = setInterval(() => { const x = fmt(elapsed()); $("timer").textContent = x; if (P.tm) P.tm.textContent = x; }, 250);
   if ($("oTr").checked && mic) startTranscript();
-};
+}
 function startTranscript() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return;
   sr = new SR(); sr.continuous = true; sr.interimResults = false; sr.lang = $("oLang").value;
@@ -176,11 +246,13 @@ function startTranscript() {
   sr.onerror = () => {};
   try { sr.start(); } catch (e) {}
 }
-$("pauseBtn").onclick = () => {
+function togglePause() {
   if (!rec) return;
   if (rec.state === "recording") { rec.pause(); pauseAt = performance.now(); $("pauseBtn").textContent = "Resume"; $("dot").style.animation = "none"; $("liveNote").textContent = "Paused."; }
-  else if (rec.state === "paused") { rec.resume(); pausedMs += performance.now() - pauseAt; pauseAt = 0; $("pauseBtn").textContent = "Pause"; $("dot").style.animation = ""; $("liveNote").textContent = "Recording. You can switch to other windows."; }
-};
+  else if (rec.state === "paused") { rec.resume(); pausedMs += performance.now() - pauseAt; pauseAt = 0; $("pauseBtn").textContent = "Pause"; $("dot").style.animation = ""; $("liveNote").textContent = "Recording."; }
+  syncPanel();
+}
+$("pauseBtn").onclick = togglePause;
 $("stopBtn").onclick = stop;
 function stop() { if (!rec || rec.state === "inactive" || stopping) return; stopping = true; if (rec.state === "paused") { pausedMs += performance.now() - pauseAt; pauseAt = 0; } dur = elapsed(); try { sr?.stop(); } catch (e) {} rec.stop(); }
 async function finish() {

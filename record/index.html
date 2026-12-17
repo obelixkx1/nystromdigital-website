@@ -58,6 +58,7 @@ video.prev{width:100%;max-height:420px;background:#000;border-radius:10px;margin
       <button class="btn" id="startBtn">Start recording</button>
     </div>
     <div class="mute" style="margin-top:10px">A small floating panel opens with your camera and the Pause and Stop buttons. It stays on top, so you can leave this page. Share a window or a tab and the panel stays out of the video, with your camera placed in the corner. If you share the entire screen, the panel itself is in the video, and its buttons only show while you point at it.</div>
+    <div class="mute" style="margin-top:8px" id="helperNote"></div>
     <div class="msg" id="setupMsg"></div>
   </div>
 
@@ -118,7 +119,7 @@ async function boot() {
   if (!S) return show("needLogin");
   let j; try { j = await api({}); } catch (e) { $("who").textContent = "Offline"; return; }
   if (j.state !== "in") return show("needLogin");
-  $("who").textContent = j.email; show("setup"); renderLib(j.recordings || []);
+  $("who").textContent = j.email; show("setup"); renderLib(j.recordings || []); startHelperLink();
   if (!navigator.mediaDevices?.getDisplayMedia) { $("setupMsg").textContent = "This browser cannot record the screen. Use Chrome on your computer."; $("startBtn").disabled = true; }
 }
 
@@ -135,7 +136,7 @@ const PANEL_CSS = `*{box-sizing:border-box}html,body{height:100%}body{margin:0;b
 button{font:inherit;border:0;border-radius:8px;padding:8px 10px;cursor:pointer;color:#fff;background:#2b3a52}button:hover{background:#38496a}#go{background:#1f4fd8;width:100%;font-weight:600;padding:10px}#stop{background:#d23b30}
 #btns{display:flex;gap:6px;justify-content:center}#btns button{flex:1}#hint{color:#9aa6b8;font-size:11.5px;margin-top:6px;min-height:15px}
 body.rec #st{display:block}body.rec #go{display:none}body:not(.rec) #pause,body:not(.rec) #stop{display:none}
-body.mon.rec #ctl{opacity:0}body.mon.rec:hover #ctl{opacity:1}body.nocam #cam{visibility:hidden}body:not(.nocam) #nocam{display:none}`;
+body.mon.rec #ctl{opacity:0}body.mon.rec:hover #ctl{opacity:1}body.helper.rec #ctl{display:none}body.nocam #cam{visibility:hidden}body:not(.nocam) #nocam{display:none}`;
 async function openPanel() {
   if (!window.documentPictureInPicture) return null;
   if (pip) return pip;
@@ -152,7 +153,7 @@ function hint(text) { if (P.hint) P.hint.textContent = text || ""; }
 function syncPanel() {
   if (!P.body) return;
   P.body.classList.toggle("rec", !!rec); P.body.classList.toggle("paused", !!rec && rec.state === "paused");
-  P.body.classList.toggle("nocam", !camStream || !camOn); P.body.classList.toggle("mon", !!rec && !composed);
+  P.body.classList.toggle("nocam", !camStream || !camOn); P.body.classList.toggle("mon", !!rec && !composed); P.body.classList.toggle("helper", helper);
   P.pause.textContent = rec && rec.state === "paused" ? "Resume" : "Pause";
   P.camT.textContent = camStream && camOn ? "Hide camera" : "Show camera";
   if (camStream && P.cam.srcObject !== camStream) { P.cam.srcObject = camStream; P.cam.play().catch(() => {}); }
@@ -182,12 +183,32 @@ function startCompose(screenTrack, camTrack) {
 }
 function endCompose() { if (!worker) return; const w = worker; worker = null; try { w.postMessage({ type: "stop" }); } catch (e) {} setTimeout(() => w.terminate(), 800); }
 
+// ---- side controls (Windows helper) ----
+// A small desktop app shows Pause and Stop in a bar that Windows keeps out of every screen capture.
+// This page tells it the state and gets back the buttons that were pressed (see helper.js).
+let helper = false, helperWorker = null;
+const helperState = () => ({ recording: !!rec && !stopping, paused: !!rec && rec.state === "paused", elapsed: Math.round(elapsed() * 10) / 10, cam: !!camStream && camOn });
+function helperNote() {
+  $("helperNote").innerHTML = helper ? "Side controls are connected: a bar with Pause and Stop shows while you record, and it is never in the video." : 'Want Pause and Stop on the side of the screen without them being in the video, also for the entire screen? Install the small Windows helper once: <a href="NystromRecorderControls.zip">download</a>, unzip, start it, then reload this page.';
+}
+function startHelperLink() {
+  try { helperWorker = new Worker("helper.js"); } catch (e) { helperNote(); return; }
+  helperWorker.onmessage = (e) => {
+    const m = e.data; if (m.ok !== helper) { helper = !!m.ok; helperNote(); syncPanel(); }
+    if (m.ok && rec && !stopping) for (const c of m.commands) { if (c === "pause") togglePause(); else if (c === "stop") stop(); else if (c === "cam") toggleCam(); }
+    helperWorker.postMessage(helperState());
+  };
+  helperNote();
+}
+const tellHelper = () => { try { helperWorker && helperWorker.postMessage(helperState()); } catch (e) {} };
+
 // ---- recording ----
 let rec = null, chunks = [], streams = [], actx = null, t0 = 0, pausedMs = 0, pauseAt = 0, tick = null, sr = null, lines = [], blob = null, dur = 0, recId = null, stopping = false;
 const elapsed = () => (rec ? ((pauseAt || performance.now()) - t0 - pausedMs) / 1000 : 0);
 $("startBtn").onclick = async () => {
   $("setupMsg").textContent = "";
   let panel = null;
+  if (helper && !$("oCam").checked) return begin(false);            // the side bar has the buttons and there is no camera to show
   try { panel = await openPanel(); } catch (e) { panel = null; }   // first, while the click still counts
   if (!panel) return begin(false);                                  // browser without a floating panel: carry on from the page
   if ($("oCam").checked) { try { await startCam(); } catch (e) { hint("Camera not available, recording without it."); } }
@@ -228,13 +249,13 @@ async function begin(auto) {
   chunks = []; lines = []; blob = null; stopping = false; pausedMs = 0; pauseAt = 0;
   rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: 2500000, audioBitsPerSecond: 128000, videoKeyFrameIntervalDuration: 2000 });
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-  rec.onstop = () => { endCompose(); closePanel(); stopCam(); finish(); };
+  rec.onstop = () => { endCompose(); closePanel(); stopCam(); finish().finally(tellHelper); };
   screenTrack.addEventListener("ended", stop);
   rec.start(1000); t0 = performance.now(); starting = false;
   show("setup", false); show("done", false); show("live");
   $("pauseBtn").textContent = "Pause"; $("dot").style.animation = "";
-  $("liveNote").textContent = !pip ? "Recording. You can switch to other windows." : composed ? "Recording. The floating panel is not in the video; your camera is placed in the corner." : "Recording the entire screen. The floating panel is in the video; its buttons only show while you point at it.";
-  syncPanel();
+  $("liveNote").textContent = helper ? "Recording. Pause and Stop are in the bar at the side of your screen. The bar is not in the video." : !pip ? "Recording. You can switch to other windows." : composed ? "Recording. The floating panel is not in the video; your camera is placed in the corner." : "Recording the entire screen. The floating panel is in the video; its buttons only show while you point at it.";
+  syncPanel(); tellHelper();
   tick = setInterval(() => { const x = fmt(elapsed()); $("timer").textContent = x; if (P.tm) P.tm.textContent = x; }, 250);
   if ($("oTr").checked && mic) startTranscript();
 }
@@ -250,11 +271,11 @@ function togglePause() {
   if (!rec) return;
   if (rec.state === "recording") { rec.pause(); pauseAt = performance.now(); $("pauseBtn").textContent = "Resume"; $("dot").style.animation = "none"; $("liveNote").textContent = "Paused."; }
   else if (rec.state === "paused") { rec.resume(); pausedMs += performance.now() - pauseAt; pauseAt = 0; $("pauseBtn").textContent = "Pause"; $("dot").style.animation = ""; $("liveNote").textContent = "Recording."; }
-  syncPanel();
+  syncPanel(); tellHelper();
 }
 $("pauseBtn").onclick = togglePause;
 $("stopBtn").onclick = stop;
-function stop() { if (!rec || rec.state === "inactive" || stopping) return; stopping = true; if (rec.state === "paused") { pausedMs += performance.now() - pauseAt; pauseAt = 0; } dur = elapsed(); try { sr?.stop(); } catch (e) {} rec.stop(); }
+function stop() { if (!rec || rec.state === "inactive" || stopping) return; stopping = true; if (rec.state === "paused") { pausedMs += performance.now() - pauseAt; pauseAt = 0; } dur = elapsed(); try { sr?.stop(); } catch (e) {} rec.stop(); tellHelper(); }
 async function finish() {
   clearInterval(tick); streams.forEach((s) => s.getTracks().forEach((t) => t.stop())); actx?.close().catch(() => {}); actx = null; rec = null;
   show("live", false); show("done"); show("linkRow", false); show("prev", false); show("retryBtn", false); show("againBtn", false); show("saveLocal", false);

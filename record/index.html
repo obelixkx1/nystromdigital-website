@@ -57,7 +57,7 @@ video.prev{width:100%;max-height:420px;background:#000;border-radius:10px;margin
     <div class="row">
       <button class="btn" id="startBtn">Start recording</button>
     </div>
-    <div class="mute" style="margin-top:10px">A small floating panel opens with your camera and the Pause and Stop buttons. It stays on top of everything, so you can leave this page, and you can drag it to the side of the screen. The panel is not in the video. Your camera is placed in the bottom-left corner of the video instead.</div>
+    <div class="mute" style="margin-top:10px">A small floating panel opens with your camera and the Pause and Stop buttons. It stays on top of everything, so you can leave this page, and you can drag it to the side of the screen. The panel is not in the video. Your camera is placed in a corner of the video instead, and a button in the panel moves it to another corner.</div>
     <div class="mute" style="margin-top:8px" id="helperNote"></div>
     <div class="msg" id="setupMsg"></div>
   </div>
@@ -127,6 +127,10 @@ async function boot() {
 // A small window that stays on top of everything. It holds the camera and the Start, Pause and Stop buttons,
 // so the recorder page itself can stay in the background.
 let camStream = null, pip = null, P = {}, camOn = true, worker = null, composed = false, starting = false;
+// Where the camera bubble sits in the video. The button in the panel moves it from corner to corner, also while recording.
+const CORNERS = { bl: "bottom left", br: "bottom right", tr: "top right", tl: "top left" };
+let camCorner = "bl"; try { const c = localStorage.getItem("rec_corner"); if (CORNERS[c]) camCorner = c; } catch (e) {}
+function nextCorner() { const k = Object.keys(CORNERS); camCorner = k[(k.indexOf(camCorner) + 1) % k.length]; try { localStorage.setItem("rec_corner", camCorner); } catch (e) {} worker?.postMessage({ type: "corner", corner: camCorner }); syncPanel(); }
 const PANEL_CSS = `*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:#16202e;color:#fff;font:13px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;overflow:hidden;user-select:none}
 #bub{position:relative;flex:1;min-height:0;aspect-ratio:1;max-width:calc(100vw - 20px);margin:10px auto 6px;border-radius:50%;overflow:hidden;background:#0b1220;border:3px solid #fff}
 #cam{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}#nocam{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa6b8;text-align:center;padding:10px}
@@ -134,17 +138,17 @@ const PANEL_CSS = `*{box-sizing:border-box}html,body{height:100%}body{margin:0;b
 #ctl{width:100%;padding:0 10px 10px;text-align:center;transition:opacity .15s}#st{font:600 18px/1.2 ui-monospace,Consolas,monospace;margin-bottom:6px;display:none}
 #dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#e5484d;margin-right:7px;animation:b 1s infinite}@keyframes b{50%{opacity:.25}}body.paused #dot{animation:none;background:#e6961e}
 button{font:inherit;border:0;border-radius:8px;padding:8px 10px;cursor:pointer;color:#fff;background:#2b3a52}button:hover{background:#38496a}#go{background:#1f4fd8;width:100%;font-weight:600;padding:10px}#stop{background:#d23b30}
-#btns{display:flex;gap:6px;justify-content:center}#btns button{flex:1}#hint{color:#9aa6b8;font-size:11.5px;margin-top:6px;min-height:15px}
+#posT{width:100%;margin-top:6px;font-size:12px;padding:6px}#btns{display:flex;gap:6px;justify-content:center}#btns button{flex:1}#hint{color:#9aa6b8;font-size:11.5px;margin-top:6px;min-height:15px}
 body.rec #st{display:block}body.rec #go{display:none}body:not(.rec) #pause,body:not(.rec) #stop{display:none}
 body.mon.rec #ctl{opacity:0}body.mon.rec:hover #ctl{opacity:1}body.helper.rec #ctl{display:none}body.nocam #cam{visibility:hidden}body:not(.nocam) #nocam{display:none}`;
 async function openPanel() {
   if (!window.documentPictureInPicture) return null;
   if (pip) return pip;
-  pip = await documentPictureInPicture.requestWindow({ width: 270, height: 350 });
+  pip = await documentPictureInPicture.requestWindow({ width: 270, height: 390 });
   const d = pip.document; const st = d.createElement("style"); st.textContent = PANEL_CSS; d.head.append(st);
-  d.body.innerHTML = '<div id="bub"><video id="cam" muted autoplay playsinline></video><div id="nocam">Camera off</div><div id="cnt"></div></div><div id="ctl"><div id="st"><span id="dot"></span><span id="tm">00:00</span></div><button id="go">Start recording</button><div id="btns"><button id="pause">Pause</button><button id="stop">Stop</button><button id="camT">Camera</button></div><div id="hint"></div></div>';
-  P = { body: d.body }; for (const k of ["cam", "cnt", "tm", "go", "pause", "stop", "camT", "hint"]) P[k] = d.getElementById(k);
-  P.go.onclick = () => begin(false); P.pause.onclick = togglePause; P.stop.onclick = stop; P.camT.onclick = toggleCam;
+  d.body.innerHTML = '<div id="bub"><video id="cam" muted autoplay playsinline></video><div id="nocam">Camera off</div><div id="cnt"></div></div><div id="ctl"><div id="st"><span id="dot"></span><span id="tm">00:00</span></div><button id="go">Start recording</button><div id="btns"><button id="pause">Pause</button><button id="stop">Stop</button><button id="camT">Camera</button></div><button id="posT" title="Where your camera sits in the video"></button><div id="hint"></div></div>';
+  P = { body: d.body }; for (const k of ["cam", "cnt", "tm", "go", "pause", "stop", "camT", "posT", "hint"]) P[k] = d.getElementById(k);
+  P.go.onclick = () => begin(false); P.pause.onclick = togglePause; P.stop.onclick = stop; P.camT.onclick = toggleCam; P.posT.onclick = nextCorner;
   pip.addEventListener("pagehide", () => { pip = null; P = {}; if (!rec && !starting) stopCam(); });
   syncPanel(); return pip;
 }
@@ -156,6 +160,7 @@ function syncPanel() {
   P.body.classList.toggle("nocam", !camStream || !camOn); P.body.classList.toggle("mon", false); P.body.classList.toggle("helper", helper);
   P.pause.textContent = rec && rec.state === "paused" ? "Resume" : "Pause";
   P.camT.textContent = camStream && camOn ? "Hide camera" : "Show camera";
+  P.posT.textContent = "Camera in the video: " + CORNERS[camCorner]; P.posT.style.display = camStream && camOn ? "" : "none";
   if (camStream && P.cam.srcObject !== camStream) { P.cam.srcObject = camStream; P.cam.play().catch(() => {}); }
   if (!camStream) P.cam.srcObject = null;
 }
@@ -177,7 +182,7 @@ function startCompose(screenTrack, camTrack) {
     const sp = new MediaStreamTrackProcessor({ track: screenTrack }), cp = new MediaStreamTrackProcessor({ track: camTrack }), gen = new MediaStreamTrackGenerator({ kind: "video" });
     worker = new Worker("compose.js");
     worker.postMessage({ type: "start", screen: sp.readable, cam: cp.readable, out: gen.writable }, [sp.readable, cp.readable, gen.writable]);
-    worker.postMessage({ type: "cam", on: camOn });
+    worker.postMessage({ type: "cam", on: camOn }); worker.postMessage({ type: "corner", corner: camCorner });
     return gen;
   } catch (e) { worker = null; return null; }
 }
@@ -255,7 +260,7 @@ async function begin(auto) {
   rec.start(1000); t0 = performance.now(); starting = false;
   show("setup", false); show("done", false); show("live");
   $("pauseBtn").textContent = "Pause"; $("dot").style.animation = "";
-  $("liveNote").textContent = helper ? "Recording. Pause and Stop are in the bar at the side of your screen. The bar is not in the video." : !pip ? "Recording. You can switch to other windows." : composed ? "Recording. The floating panel with Pause and Stop is not in the video. Your camera is placed in the bottom-left corner of the video." : "Recording. The floating panel with Pause and Stop is not in the video.";
+  $("liveNote").textContent = helper ? "Recording. Pause and Stop are in the bar at the side of your screen. The bar is not in the video." : !pip ? "Recording. You can switch to other windows." : composed ? "Recording. The floating panel with Pause and Stop is not in the video. Your camera is placed in a corner of the video." : "Recording. The floating panel with Pause and Stop is not in the video.";
   syncPanel(); tellHelper();
   tick = setInterval(() => { const x = fmt(elapsed()); $("timer").textContent = x; if (P.tm) P.tm.textContent = x; }, 250);
   if ($("oTr").checked && mic) startTranscript();

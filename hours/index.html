@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Time tracker</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#16202e;--mute:#6b7686;--line:#e2e6ec;--brand:#1f4fd8;--ok:#177245;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input{font:inherit;color:inherit}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:8px 13px;cursor:pointer;text-decoration:none;display:inline-block;white-space:nowrap}.btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--line)}.btn.sm{padding:5px 9px;font-size:13px}
+header{display:flex;gap:10px;align-items:center;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line)}header h1{font-size:17px;margin:0;flex:1}
+main{max-width:900px;margin:0 auto;padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}.card h2{font-size:16px;margin:0 0 2px}
+.mute{color:var(--mute);font-size:13px}.hide{display:none!important}.msg{color:var(--bad);font-size:13px;margin-top:8px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0}.num{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.num b{display:block;font-size:22px}.num span{color:var(--mute);font-size:12.5px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.row input[type=number]{width:70px;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.code{background:#eef4ff;border:1px solid #c9daff;border-radius:10px;padding:14px;margin-top:12px}.code b{font:700 28px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.08em;display:block;margin:4px 0}
+.days{margin-top:10px;font-size:13.5px}.days div{display:flex;justify-content:space-between;max-width:260px;padding:2px 0;border-bottom:1px dashed var(--line)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#b0b7c2;margin-right:6px}.dot.on{background:var(--ok)}
+</style>
+</head>
+<body>
+<header><h1>Time tracker</h1><span class="mute" id="who"></span><a class="btn ghost sm" href="/tools/">All tools</a></header>
+<main>
+  <div class="card hide" id="needLogin"><h2>Sign in first</h2><div>This page uses the same sign-in as the CRM.</div><div style="margin-top:12px"><a class="btn" href="/crm/">Go to sign-in</a></div></div>
+  <div id="people"></div>
+  <div class="card hide" id="help"><h2>How to connect a computer</h2>
+    <div class="mute" style="margin-top:6px">1. Press "Make pairing code" for the person. The code works once and for 24 hours.<br>2. Send them the code and this download: <a href="/hours/NystromTracker.zip">nystromdigital.co/hours/NystromTracker.zip</a><br>3. They unzip it, start NystromTracker.exe (Windows asks once: "More info", then "Run anyway"), type the code and press Start work.<br>The app shows them today, this week and the billing period. The period starts on the day set here.</div></div>
+</main>
+<script>
+const API = "https://mtrrwfxmbewibsqrgtgu.supabase.co/functions/v1/tracker-admin";
+const $ = (id) => document.getElementById(id);
+let S = null; try { S = localStorage.getItem("crm_s"); } catch (e) {}
+const api = async (body) => (await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ s: S, ...body }) })).json();
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const hm = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 3600) + ":" + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
+const day = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); if (m < 2) return "just now"; if (m < 60) return m + " min ago"; const h = Math.round(m / 60); if (h < 48) return h + " h ago"; return Math.round(h / 24) + " days ago"; };
+function render(j) {
+  if (j.state !== "in") { $("needLogin").classList.remove("hide"); $("people").innerHTML = ""; $("help").classList.add("hide"); return; }
+  $("who").textContent = j.email || ""; $("help").classList.remove("hide");
+  const box = $("people"); box.innerHTML = "";
+  for (const p of j.people) {
+    const h = p.hours, c = document.createElement("div"); c.className = "card";
+    const comp = p.computers.length ? p.computers.map((x) => `${esc(x.name || "Computer")} (app ${esc(x.version || "?")}, last seen ${esc(x.last_seen ? ago(x.last_seen) : "never")})`).join("<br>") : "No computer connected yet.";
+    const code = j.code && j.code.person === p.id ? `<div class="code">Pairing code for ${esc(p.name)}<b>${esc(j.code.code)}</b><span class="mute">Works once, until ${esc(new Date(j.code.expires).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" }))}. Send it together with the download link below.</span><div class="row"><button class="btn sm" data-copy="${esc(j.code.code)}">Copy code</button><button class="btn ghost sm" data-copy="Time tracker: download https://nystromdigital.co/hours/NystromTracker.zip , unzip it, start NystromTracker.exe and enter this code: ${esc(j.code.code)}">Copy message for ${esc(p.name)}</button></div></div>` : "";
+    c.innerHTML = `<h2><span class="dot ${p.clocked_in_since ? "on" : ""}"></span>${esc(p.name)}</h2><div class="mute">${p.clocked_in_since ? "Clocked in since " + esc(new Date(p.clocked_in_since).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })) : "Not clocked in"} · ${comp}</div>
+      <div class="nums"><div class="num"><b>${hm(h.period.secs)} h</b><span>This period, ${esc(day(h.period.start))} to ${esc(day(h.period.end))}</span></div><div class="num"><b>${hm(h.prev_period.secs)} h</b><span>Last period, ${esc(day(h.prev_period.start))} to ${esc(day(h.prev_period.end))}</span></div><div class="num"><b>${hm(h.today_secs)} h</b><span>Today</span></div></div>
+      <details><summary class="mute" style="cursor:pointer">Days this period</summary><div class="days">${h.days.length ? h.days.map((d) => `<div><span>${esc(new Date(d.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }))}</span><span>${hm(d.secs)}</span></div>`).join("") : '<span class="mute">Nothing tracked yet.</span>'}</div></details>
+      <div class="row"><button class="btn sm" data-pair="${esc(p.id)}">Make pairing code</button><span class="mute">Billing period starts on day</span><input type="number" min="1" max="28" value="${p.period_start_day}" data-day="${esc(p.id)}"><button class="btn ghost sm" data-save="${esc(p.id)}">Save</button>${p.codes_waiting && !code ? '<span class="mute">A code is waiting to be used.</span>' : ""}</div>${code}`;
+    box.append(c);
+  }
+  if (j.error) { const m = document.createElement("div"); m.className = "msg"; m.textContent = j.error; box.prepend(m); }
+  box.querySelectorAll("[data-pair]").forEach((b) => b.onclick = async () => { b.disabled = true; render(await api({ action: "pair", person: b.dataset.pair })); });
+  box.querySelectorAll("[data-save]").forEach((b) => b.onclick = async () => { b.disabled = true; render(await api({ action: "period", person: b.dataset.save, day: box.querySelector(`[data-day="${b.dataset.save}"]`).value })); });
+  box.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => { const t = b.textContent; try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; } catch (e) { b.textContent = "Copy failed"; } setTimeout(() => b.textContent = t, 1500); });
+}
+(async () => { if (!S) { render({ state: "login" }); return; } try { render(await api({ action: "state" })); } catch (e) { $("people").innerHTML = '<div class="msg">Could not load. Try again.</div>'; } })();
+</script>
+</body>
+</html>

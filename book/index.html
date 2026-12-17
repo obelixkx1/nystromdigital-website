@@ -31,6 +31,8 @@ label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}input[type=
 .list a{display:flex;gap:12px;align-items:center;padding:16px;border:1px solid var(--line);border-radius:10px;margin-bottom:10px;text-decoration:none;color:inherit;background:#fff}.list a:hover{border-color:var(--brand)}
 .dot{width:26px;height:26px;border-radius:50%;flex:none}.center{max-width:560px;margin:8vh auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:30px;text-align:center}
 .back{border:1px solid var(--line);background:#fff;border-radius:50%;width:40px;height:40px;color:var(--brand);cursor:pointer;font-size:18px;margin-bottom:14px}
+/* embed=1: shown inside another page (the homepage), so no page background or outer spacing */
+.embed body{background:transparent}.embed .wrap{max-width:none;margin:0;padding:0}.embed .card{box-shadow:none}.embed .center{margin:0 auto}
 </style>
 </head>
 <body>
@@ -55,7 +57,13 @@ const api = async (body) => (await fetch(API, { method: "POST", headers: { "cont
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const clean = (html) => { const d = document.createElement("div"); d.innerHTML = html || ""; d.querySelectorAll("script,style,iframe,object,embed,link,img").forEach((e) => e.remove()); d.querySelectorAll("*").forEach((e) => [...e.attributes].forEach((a) => { if (a.name !== "href" || /^\s*javascript:/i.test(a.value)) e.removeAttribute(a.name); })); return d.innerHTML; };
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const P = new URLSearchParams(location.search); const slug = P.get("t") || location.hash.replace("#", "");
+const P = new URLSearchParams(location.search);
+if (P.get("embed") && window.parent !== window) {
+  document.documentElement.classList.add("embed");
+  // Tell the host page how tall the content is, so the frame never needs its own scrollbar.
+  const tell = () => parent.postMessage({ ndBookHeight: Math.ceil(document.querySelector(".wrap").getBoundingClientRect().height) }, location.origin);
+  new ResizeObserver(tell).observe(document.querySelector(".wrap")); addEventListener("load", tell);
+} const slug = P.get("t") || location.hash.replace("#", "");
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const fmtLong = (a, b) => fmtTime(a) + " - " + fmtTime(b) + ", " + new Date(a).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 const dayKey = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");

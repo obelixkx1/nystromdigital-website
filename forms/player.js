@@ -346,7 +346,7 @@
     E: ["brand-discovery", "customer-profile", "creative-discovery"],
     B: ["business-discovery-leadgen", "customer-profile-b2b", "creative-discovery-leadgen"]
   };
-  var KICKOFF = "https://calendly.com/nystromdigital/kick-off-call";
+  var KICKOFF = "https://nystromdigital.co/book/kick-off-call/";
   function getDone() { try { return JSON.parse(localStorage.getItem("nd:done") || "{}") || {}; } catch (e) { return {}; } }
   function markDone(slug) { var d = getDone(); d[slug] = new Date().toISOString(); try { localStorage.setItem("nd:done", JSON.stringify(d)); } catch (e) {} return d; }
   // The list of forms this client was asked to fill in: exact when the link carried the product, otherwise worked out from the forms seen so far.

@@ -152,7 +152,7 @@ async function owner() {
   $("nBtn").onclick = async () => {
     const sig = myPad.value(); if (!sig) { $("nMsg").textContent = "Add your signature."; return; }
     const values = {}; document.querySelectorAll("#nFields [data-f]").forEach((i) => values[i.dataset.f] = i.value.trim());
-    $("nBtn").disabled = true; const r = await api({ action: "create", template_id: $("nTpl").value, title: $("nTitle").value, client_name: $("nName").value, client_email: $("nEmail").value, values, signature: sig, owner_name: values.own_by || "" }); $("nBtn").disabled = false;
+    $("nBtn").disabled = true; const r = await api({ action: "create", template_id: $("nTpl").value, title: $("nTitle").value, client_name: $("nName").value, client_email: $("nEmail").value, values, signature: sig, owner_name: values.own_by || "", pending_id: PENDING ? PENDING.id : "" }); $("nBtn").disabled = false;
     if (r.state === "error") { $("nMsg").textContent = r.error; return; }
     if (r.created) { try { localStorage.setItem("sign_owner_sig", sig); } catch (e) {} }
     if (r.created && PENDING) { const pid = PENDING.id; setPending(null); $("nMsg").textContent = "Signed. Sending to the client"; const sent = await api({ action: "send", id: r.created }); if (sent.state === "error") { render(r); $("nMsg").textContent = "Signed, but the email did not go out: " + sent.error + " Use Email to client in the list below."; return; } renderPending(await intake({ action: "done", id: pid, envelope_id: r.created })); render({ ...sent, created: r.created }); $("nMsg").textContent = ""; return; }

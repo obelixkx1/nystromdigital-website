@@ -9,7 +9,7 @@
 :root{--bg:#f5f6f8;--card:#fff;--ink:#16202e;--mute:#6b7686;--line:#e2e6ec;--brand:#1f4fd8;--ok:#177245;--bad:#b3261e}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 button,input{font:inherit;color:inherit}
-.btn{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:8px 13px;cursor:pointer;text-decoration:none;display:inline-block}.btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--line)}.btn.sm{padding:5px 9px;font-size:13px}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:8px 13px;cursor:pointer;text-decoration:none;display:inline-block;white-space:nowrap}.btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--line)}.btn.sm{padding:5px 9px;font-size:13px}
 input[type=search]{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff;width:100%}
 header{display:flex;gap:10px;align-items:center;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line)}header h1{font-size:17px;margin:0;flex:1}
 main{max-width:900px;margin:0 auto;padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}.card h2{font-size:15px;margin:0 0 10px}
@@ -25,11 +25,11 @@ main{max-width:900px;margin:0 auto;padding:16px}.card{background:var(--card);bor
 <main>
   <div class="card hide" id="needLogin"><h2>Sign in first</h2><div>This page uses the same sign-in as the CRM.</div><div style="margin-top:12px"><a class="btn" href="/crm/">Go to sign-in</a></div></div>
   <div class="card hide" id="box">
-    <div class="bar"><input type="search" id="q" placeholder="Search subject or recipient"><label><input type="checkbox" id="only"> Opened only</label><button class="btn ghost sm" id="re">Refresh</button></div>
-    <div class="mute" id="sum"></div>
+    <div class="bar"><input type="search" id="q" placeholder="Search subject or recipient"><label><input type="checkbox" id="only"> Opened only</label><button class="btn ghost sm" id="re">Refresh</button><button class="btn ghost sm" id="csv">Export CSV</button></div>
+    <div class="bar" style="justify-content:space-between"><div class="mute" id="sum"></div><label title="One email each morning with the last 24 hours. Nothing is sent on days without activity."><input type="checkbox" id="daily"> Daily report by email</label></div>
     <div id="rows"></div>
   </div>
-  <div class="card hide" id="help"><h2>How this works</h2><div class="mute">The Chrome extension "ND Mail Tracker" adds an invisible image to each email you send from Gmail on this computer. When the recipient's mail app loads the image, it counts as an open. Opens are approximate: Apple Mail loads images by itself, and some readers block images. With several recipients you see that the email was opened, not by whom.</div><div style="margin-top:12px"><a class="btn ghost sm" href="/mail/nd-mail-tracker.zip" download>Download the extension</a> <span class="mute">Unzip it, then in chrome://extensions turn on Developer mode and press "Load unpacked".</span></div></div>
+  <div class="card hide" id="help"><h2>How this works</h2><div class="mute">The Chrome extension "ND Mail Tracker" adds an invisible image to each email you send from Gmail on this computer. When the recipient's mail app loads the image, it counts as an open. Opens are approximate: Apple Mail loads images by itself, and some readers block images. With several recipients you see that the email was opened, not by whom. Link clicks are tracked when "Track link clicks" is on in the extension popup.</div><div style="margin-top:12px"><a class="btn ghost sm" href="/mail/nd-mail-tracker.zip" download>Download the extension</a> <span class="mute">Unzip it, then in chrome://extensions turn on Developer mode and press "Load unpacked".</span></div></div>
 </main>
 <script>
 const API = "https://mtrrwfxmbewibsqrgtgu.supabase.co/functions/v1/mail-track";
@@ -43,13 +43,13 @@ let T = []; const open = new Set();
 function draw() {
   const q = $("q").value.trim().toLowerCase(); const only = $("only").checked;
   const rows = T.filter((t) => (!only || t.opens) && (!q || ((t.subject || "") + " " + (t.recipients || []).join(" ")).toLowerCase().includes(q)));
-  const opened = T.filter((t) => t.opens).length;
-  $("sum").textContent = T.length ? `${T.length} tracked emails, ${opened} opened (${Math.round(100 * opened / T.length)}%).` : "";
+  const opened = T.filter((t) => t.opens).length; const clicked = T.filter((t) => t.clicks).length;
+  $("sum").textContent = T.length ? `${T.length} tracked emails, ${opened} opened (${Math.round(100 * opened / T.length)}%), ${clicked} with link clicks.` : "";
   $("rows").innerHTML = rows.length ? "" : '<div class="mute" style="padding:12px 0">' + (T.length ? "Nothing matches." : "No tracked emails yet. Send an email from Gmail with the extension on and it shows up here.") + "</div>";
   for (const t of rows) { const d = document.createElement("div"); d.className = "item";
     d.innerHTML = `<div><div class="s">${esc(t.subject || "(no subject)")}</div><div class="mute">${esc((t.recipients || []).join(", ") || "recipient unknown")} · sent ${esc(when(t.sent_at))}</div></div>` +
-      (t.opens ? `<span class="pill yes">Opened ${t.opens}x · last ${esc(when(t.last_open_at))}</span>` : `<span class="pill no">Not opened</span>`) +
-      (open.has(t.id) ? `<div class="log">${t.log.length ? t.log.map((o) => `${esc(when(o.at))} · ${esc(VIA[o.via] || o.via || "")}`).join("<br>") : "No opens recorded."}</div>` : "");
+      `<span class="pill ${t.opens ? "yes" : "no"}">${t.opens ? `✓✓ Opened ${t.opens}x · last ${esc(when(t.last_open_at))}` : "✓ Not opened"}${t.clicks ? ` · ${t.clicks} click${t.clicks === 1 ? "" : "s"}` : ""}${t.replied === true ? " · replied" : t.replied === false ? " · no reply" : ""}</span>` +
+      (open.has(t.id) ? `<div class="log"><b>Opens</b><br>${t.log.length ? t.log.map((o) => `${esc(when(o.at))} · ${esc(VIA[o.via] || o.via || "")}`).join("<br>") : "No opens recorded."}${(t.links || []).length ? "<br><br><b>Links</b><br>" + t.links.map((l) => `${l.clicks} click${l.clicks === 1 ? "" : "s"} · ${esc(l.url)}`).join("<br>") : ""}</div>` : "");
     d.onclick = () => { open.has(t.id) ? open.delete(t.id) : open.add(t.id); draw(); };
     $("rows").append(d); }
 }
@@ -57,9 +57,16 @@ async function load(action) {
   if (!S) { show("needLogin"); return; }
   let j; try { j = await api({ action: action || "list" }); } catch (e) { $("sum").textContent = "Could not load. Try again."; show("box"); return; }
   if (j.state !== "in") { show("needLogin"); show("box", false); show("help", false); return; }
-  $("who").textContent = j.email || ""; T = j.tracks || []; show("box"); show("help"); draw();
+  $("who").textContent = j.email || ""; T = j.tracks || []; $("daily").checked = !!(j.settings && j.settings.daily_report); show("box"); show("help"); draw();
 }
 $("q").oninput = draw; $("only").onchange = draw; $("re").onclick = () => load();
+$("daily").onchange = async () => { const j = await api({ action: "settings", daily_report: $("daily").checked }); $("daily").checked = !!(j.settings && j.settings.daily_report); };
+$("csv").onclick = () => {
+  const cell = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  const rows = [["Subject", "Recipients", "Sent", "Opens", "First open", "Last open", "Link clicks", "Last click", "Replied"]].concat(T.map((t) => [t.subject || "", (t.recipients || []).join("; "), t.sent_at, t.opens, t.first_open_at || "", t.last_open_at || "", t.clicks, t.last_click_at || "", t.replied === true ? "yes" : t.replied === false ? "no" : ""]));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" }));
+  a.download = "email-tracking-" + new Date().toISOString().slice(0, 10) + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
 load("seen");
 </script>
 </body>

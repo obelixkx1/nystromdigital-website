@@ -57,7 +57,7 @@ video.prev{width:100%;max-height:420px;background:#000;border-radius:10px;margin
     <div class="row">
       <button class="btn" id="startBtn">Start recording</button>
     </div>
-    <div class="mute" style="margin-top:10px">A small floating panel opens with your camera and the Pause and Stop buttons. It stays on top, so you can leave this page. Share a window or a tab and the panel stays out of the video, with your camera placed in the corner. If you share the entire screen, the panel itself is in the video, and its buttons only show while you point at it.</div>
+    <div class="mute" style="margin-top:10px">A small floating panel opens with your camera and the Pause and Stop buttons. It stays on top of everything, so you can leave this page, and you can drag it to the side of the screen. The panel is not in the video. Your camera is placed in the bottom-left corner of the video instead.</div>
     <div class="mute" style="margin-top:8px" id="helperNote"></div>
     <div class="msg" id="setupMsg"></div>
   </div>
@@ -153,7 +153,7 @@ function hint(text) { if (P.hint) P.hint.textContent = text || ""; }
 function syncPanel() {
   if (!P.body) return;
   P.body.classList.toggle("rec", !!rec); P.body.classList.toggle("paused", !!rec && rec.state === "paused");
-  P.body.classList.toggle("nocam", !camStream || !camOn); P.body.classList.toggle("mon", !!rec && !composed); P.body.classList.toggle("helper", helper);
+  P.body.classList.toggle("nocam", !camStream || !camOn); P.body.classList.toggle("mon", false); P.body.classList.toggle("helper", helper);
   P.pause.textContent = rec && rec.state === "paused" ? "Resume" : "Pause";
   P.camT.textContent = camStream && camOn ? "Hide camera" : "Show camera";
   if (camStream && P.cam.srcObject !== camStream) { P.cam.srcObject = camStream; P.cam.play().catch(() => {}); }
@@ -189,7 +189,7 @@ function endCompose() { if (!worker) return; const w = worker; worker = null; tr
 let helper = false, helperWorker = null;
 const helperState = () => ({ recording: !!rec && !stopping, paused: !!rec && rec.state === "paused", elapsed: Math.round(elapsed() * 10) / 10, cam: !!camStream && camOn });
 function helperNote() {
-  $("helperNote").innerHTML = helper ? "Side controls are connected: a bar with Pause and Stop shows while you record, and it is never in the video." : 'Want Pause and Stop on the side of the screen without them being in the video, also for the entire screen? Install the small Windows helper once: <a href="NystromRecorderControls.zip">download</a>, unzip, start it, then reload this page.';
+  $("helperNote").innerHTML = helper ? "Side bar helper is connected: Pause and Stop also show in a slim bar at the edge of the screen." : "";
 }
 function startHelperLink() {
   try { helperWorker = new Worker("helper.js"); } catch (e) { helperNote(); return; }
@@ -230,9 +230,10 @@ async function begin(auto) {
   if ($("oCam").checked && !camStream) { try { await startCam(); } catch (e) { /* no camera: record without it */ } }
   const screenTrack = screen.getVideoTracks()[0];
   const surface = (screenTrack.getSettings && screenTrack.getSettings().displaySurface) || "";
-  // Entire screen with the panel open: the panel is in the picture, so the camera is not added a second time.
+  // Chrome leaves its floating panel out of screen captures, also for the entire screen (seen on Nicolas's PC, 17 Dec 2026).
+  // So the camera is always drawn into the video, and the panel can show its buttons the whole time.
   let videoTrack = screenTrack; composed = false;
-  if (camStream && !(surface === "monitor" && pip)) {
+  if (camStream) {
     const camCopy = camStream.getVideoTracks()[0].clone(); streams.push(new MediaStream([camCopy]));
     const out = startCompose(screenTrack, camCopy);
     if (out) { videoTrack = out; composed = true; }
@@ -254,7 +255,7 @@ async function begin(auto) {
   rec.start(1000); t0 = performance.now(); starting = false;
   show("setup", false); show("done", false); show("live");
   $("pauseBtn").textContent = "Pause"; $("dot").style.animation = "";
-  $("liveNote").textContent = helper ? "Recording. Pause and Stop are in the bar at the side of your screen. The bar is not in the video." : !pip ? "Recording. You can switch to other windows." : composed ? "Recording. The floating panel is not in the video; your camera is placed in the corner." : "Recording the entire screen. The floating panel is in the video; its buttons only show while you point at it.";
+  $("liveNote").textContent = helper ? "Recording. Pause and Stop are in the bar at the side of your screen. The bar is not in the video." : !pip ? "Recording. You can switch to other windows." : composed ? "Recording. The floating panel with Pause and Stop is not in the video. Your camera is placed in the bottom-left corner of the video." : "Recording. The floating panel with Pause and Stop is not in the video.";
   syncPanel(); tellHelper();
   tick = setInterval(() => { const x = fmt(elapsed()); $("timer").textContent = x; if (P.tm) P.tm.textContent = x; }, 250);
   if ($("oTr").checked && mic) startTranscript();

@@ -41,7 +41,7 @@ video.prev{width:100%;max-height:420px;background:#000;border-radius:10px;margin
   <div class="card hide" id="needLogin">
     <h2>Sign in first</h2>
     <div>This recorder uses the same sign-in as the CRM. Sign in there, then come back to this page.</div>
-    <div style="margin-top:12px"><a class="btn" href="/crm/" style="text-decoration:none;display:inline-block">Go to sign-in</a></div>
+    <div style="margin-top:12px"><a class="btn" href="/crm/" data-signin style="text-decoration:none;display:inline-block">Go to sign-in</a></div>
   </div>
 
   <div class="card hide" id="setup">
@@ -339,5 +339,6 @@ $("install").onclick = async () => { if (installEvt) { installEvt.prompt(); inst
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 boot();
 </script>
+<script>document.querySelectorAll("a[data-signin]").forEach(function(a){a.href="/crm/?next="+encodeURIComponent(location.pathname+location.search)});</script>
 </body>
 </html>

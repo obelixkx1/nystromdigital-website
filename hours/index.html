@@ -23,7 +23,7 @@ main{max-width:900px;margin:0 auto;padding:16px}.card{background:var(--card);bor
 <body>
 <header><h1>Time tracker</h1><span class="mute" id="who"></span><a class="btn ghost sm" href="/tools/">All tools</a></header>
 <main>
-  <div class="card hide" id="needLogin"><h2>Sign in first</h2><div>This page uses the same sign-in as the CRM.</div><div style="margin-top:12px"><a class="btn" href="/crm/">Go to sign-in</a></div></div>
+  <div class="card hide" id="needLogin"><h2>Sign in first</h2><div>This page uses the same sign-in as the CRM.</div><div style="margin-top:12px"><a class="btn" href="/crm/" data-signin>Go to sign-in</a></div></div>
   <div id="people"></div>
   <div class="card hide" id="help"><h2>How to connect a computer</h2>
     <div class="mute" style="margin-top:6px">1. Press "Make pairing code" for the person. The code works once and for 24 hours.<br>2. Send them the code and this download: <a href="/hours/NystromTracker.zip">nystromdigital.co/hours/NystromTracker.zip</a><br>3. They unzip it, start NystromTracker.exe (Windows asks once: "More info", then "Run anyway"), type the code and press Start work.<br>The app shows them today, this week and the billing period. The period starts on the day set here.</div></div>
@@ -58,5 +58,6 @@ function render(j) {
 }
 (async () => { if (!S) { render({ state: "login" }); return; } try { render(await api({ action: "state" })); } catch (e) { $("people").innerHTML = '<div class="msg">Could not load. Try again.</div>'; } })();
 </script>
+<script>document.querySelectorAll("a[data-signin]").forEach(function(a){a.href="/crm/?next="+encodeURIComponent(location.pathname+location.search)});</script>
 </body>
 </html>

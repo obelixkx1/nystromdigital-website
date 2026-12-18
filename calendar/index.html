@@ -22,7 +22,7 @@ main{max-width:900px;margin:0 auto;padding:16px}.card{background:var(--card);bor
 <body>
 <header><h1>Bookings</h1><span class="mute" id="who"></span><a class="btn ghost sm" href="/tools/">All tools</a></header>
 <main>
-  <div class="card hide" id="needLogin"><h2>Sign in first</h2><div>This page uses the same sign-in as the CRM.</div><div style="margin-top:12px"><a class="btn" href="/crm/">Go to sign-in</a></div></div>
+  <div class="card hide" id="needLogin"><h2>Sign in first</h2><div>This page uses the same sign-in as the CRM.</div><div style="margin-top:12px"><a class="btn" href="/crm/" data-signin>Go to sign-in</a></div></div>
   <div class="card warn hide" id="connect"><h2>Connect your Google Calendar</h2><div>The booking page cannot show open times until it can see when you are busy and add events. Sign in with your nystromdigital.co Google account and tick both Calendar boxes.</div><div style="margin-top:12px"><a class="btn" target="_blank" rel="noopener" href="https://mtrrwfxmbewibsqrgtgu.supabase.co/functions/v1/google-oauth/start?role=calendar">Connect Google Calendar</a> <button class="btn ghost" onclick="load()">I have connected it</button></div></div>
   <div class="card hide" id="upc"><h2>Upcoming meetings</h2><div id="bookings"></div></div>
   <div class="card hide" id="typ"><h2>Meeting types</h2><div class="mute" style="margin-bottom:6px">Your booking page: <a href="/book/" target="_blank" rel="noopener">nystromdigital.co/book</a></div><div id="types"></div><div class="msg" id="msg"></div></div>
@@ -60,5 +60,6 @@ function render(j) {
 async function load() { if (!S) return show("needLogin"); const j = await api({}); if (j.state !== "in") return show("needLogin"); render(j); }
 load();
 </script>
+<script>document.querySelectorAll("a[data-signin]").forEach(function(a){a.href="/crm/?next="+encodeURIComponent(location.pathname+location.search)});</script>
 </body>
 </html>

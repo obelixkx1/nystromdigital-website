@@ -38,7 +38,7 @@ iframe{width:100%;height:70vh;border:1px solid var(--line);border-radius:10px;ba
     <div class="card hide" id="cDone"><h2>Signed. Thank you.</h2><div>Both parties have signed. A copy has been sent to your email, and you can download it here any time.</div><div style="margin-top:12px"><a class="btn" id="cDl" target="_blank" rel="noopener">Download the signed agreement</a></div></div>
   </div>
   <!-- owner -->
-  <div class="card hide" id="needLogin"><h2>Sign in first</h2><div>This page uses the same sign-in as the CRM.</div><div style="margin-top:12px"><a class="btn" href="/crm/">Go to sign-in</a></div></div>
+  <div class="card hide" id="needLogin"><h2>Sign in first</h2><div>This page uses the same sign-in as the CRM.</div><div style="margin-top:12px"><a class="btn" href="/crm/" data-signin>Go to sign-in</a></div></div>
   <div id="owner" class="hide">
     <div class="card hide" id="pendCard" style="border-color:#c9d6f7;background:#f6f8fe"><h2>Waiting for your signature</h2><div class="mute">Created automatically from a new payment. Check the details, sign, and it goes to the client.</div><div id="pend"></div></div>
     <div class="card" id="newCard"><h2 id="newH">New agreement</h2>
@@ -161,5 +161,6 @@ async function owner() {
 }
 (REF ? client() : owner()).catch(() => { if (REF) show("cGone"); });
 </script>
+<script>document.querySelectorAll("a[data-signin]").forEach(function(a){a.href="/crm/?next="+encodeURIComponent(location.pathname+location.search)});</script>
 </body>
 </html>

@@ -53,6 +53,8 @@ const API = "https://mtrrwfxmbewibsqrgtgu.supabase.co/functions/v1/crm";
 const $ = (id) => document.getElementById(id);
 let S = { session: null, stages: [], deals: [], view: "board", email: "" };
 try { S.session = localStorage.getItem("crm_s"); } catch (e) {}
+let NEXT = new URLSearchParams(location.search).get("next") || "";
+if (!/^\/[a-z0-9]/i.test(NEXT) || NEXT.startsWith("/crm")) NEXT = "";   // only pages of this site
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 async function call(body) {
   const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, s: S.session }) });
@@ -61,6 +63,8 @@ async function call(body) {
 function show(j) {
   if (j.state === "in") {
     if (j.session) { S.session = j.session; try { localStorage.setItem("crm_s", j.session); } catch (e) {} }
+    // Came here only to sign in for another tool (agreements, hours, ...): go back to that page.
+    if (NEXT) { const n = NEXT; NEXT = ""; location.replace(n); return; }
     if (j.stages) { S.stages = named(j.stages); S.deals = j.deals; }
     $("login").classList.add("hide"); $("app").classList.remove("hide"); $("amsg").textContent = j.error || ""; render();
   } else if (j.state === "code_sent") {
